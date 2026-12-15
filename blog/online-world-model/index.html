@@ -28,7 +28,7 @@
     <span class="sub">Revisiting Intrinsic Motivation and Goal-Conditioned Planning</span></h1>
   <p class="deck">A world model can only plan through what it has seen. We let one collect its own experience in six different ways, from pure noise to goals written by a coding agent, and measure how close each gets to a model raised on an expert's demonstrations.</p>
   <p class="byline">Written by <strong>Zheyuan Zhang</strong> · Updated on December 14, 2026</p>
-  <p class="note">Work in progress: 3 of the 21 runs were still training when this was written, so entries marked * rest on fewer than three seeds and will be updated. This post was drafted with help from an LLM; every number and figure comes from the experiment logs.</p>
+  <p class="note">Work in progress: one of the 21 runs was still training when this was written, so entries marked * rest on fewer than three seeds and will be updated. This post was drafted with help from an LLM; every number and figure comes from the experiment logs.</p>
 
   <figure class="wide framed">
     <video autoplay loop muted playsinline controls preload="metadata" poster="assets/hero_poster.jpg" width="1224" height="966" aria-label="Six panels, each showing one episode of a different way of collecting data: random actions, random goals, replayed goals, agent-written goals, curiosity and expert demonstrations."><source src="assets/hero.mp4" type="video/mp4"></video>
@@ -169,9 +169,9 @@
         <p class="lead"><strong>Agent goals + curiosity.</strong> The coding agent's goals, with the curiosity critic added as a second term in the planner's cost: get to the goal, and prefer the surprising way there.</p>
         <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_agent_errval_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward agent-written goals with a curiosity term"><source src="assets/clip_agent_errval.mp4" type="video/mp4"></video>
         <div class="facts">
-          <div class="fact"><b>39 %*</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>34.1 %*</b><span>on the push test</span></div>
-          <div class="fact"><b>18.7 px*</b><span>on the reach test (lower is better)</span></div>
+          <div class="fact"><b>40 %</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>34.3 %</b><span>on the push test</span></div>
+          <div class="fact"><b>17.7 px</b><span>on the reach test (lower is better)</span></div>
         </div>
       </section>
       <section class="panel" id="p-expert">
@@ -228,13 +228,13 @@
     <figcaption><strong>Figure 6. The two tests through training.</strong> Left: the push test. The collectors are indistinguishable for the first 10,000 updates, when all of them are still mostly random, and separate as their planners take over. Right: the reach test. Every self-collected model learns to walk the agent to a target within about 20 px. The expert's model does not.</figcaption>
   </figure>
 
-  <p>On the push test (Figure 6, left) the order is the same in every seed we have. Random data gives 12.7 %. Planning toward goals of any kind roughly doubles that: 25.9 % for random goals, 27.8 %* for replayed goals, 32.0 % for the coding agent's goals. <strong>Curiosity reaches 37.9 %</strong>, and adding curiosity to the agent's goals lands in between (34.1 %*). The expert's model is at 50.5 %.</p>
+  <p>On the push test (Figure 6, left) the broad order is the same in every seed: random data at the bottom, the goal-driven collectors in the middle, curiosity and the expert at the top. Random data gives 12.7 %. Planning toward goals of any kind roughly doubles that: 25.9 % for random goals, 27.8 %* for replayed goals, 32.0 % for the coding agent's goals. <strong>Curiosity reaches 37.9 %</strong>, and adding curiosity to the agent's goals lands in between (34.3 %). The expert's model is at 50.5 %. The order of the top two is not unanimous, though: in seed 41, agent goals + curiosity ends at 37.1 % against curiosity's 35.5 %.</p>
 
   <p>Two things about this ranking surprised us. The first is how much a <em>dumb</em> goal buys. Random goals are mostly infeasible (the T cannot be teleported across the arena in 25 steps), and yet aiming at them is enough to have the T moving in 31 % of the frames instead of 2 %. The second is that the most engineered collector does not win. The coding agent writes sensible, increasingly refined goals (<a href="#agent">Section 6</a>), and its model is the best of the goal family, but the collector with no notion of a goal at all ends ahead of it.</p>
 
   <figure class="wide">
     <a href="assets/final.png"><img src="assets/final.png" alt="Dot plots of the final scores per seed for each collector: push after 200 actions, push after the first plan, and reach." width="2240" height="780" loading="lazy"></a>
-    <figcaption><strong>Figure 7. Final numbers, seed by seed.</strong> Each dot is one seed. The seeds of one collector sit close together compared with the gaps between collectors, with one exception worth knowing about: the three coding agents wrote three different programs, and their scores spread more than the others' (28.4 to 34.7 %).</figcaption>
+    <figcaption><strong>Figure 7. Final numbers, seed by seed.</strong> Each dot is one seed. The seeds of one collector sit close together compared with the gaps between collectors. The runs with a coding agent spread the most (28.4 to 34.7 % with its goals alone): every run's agent wrote its own program.</figcaption>
   </figure>
 
   <div class="table-wrap wide">
@@ -245,8 +245,8 @@
       <tbody>
       <tr class=ref><td><span class="chip c-expert"></span>Expert demonstrations (offline)</td><td>3</td><td>60.9</td><td>50.5</td><td>66.9</td><td>34</td><td>0.13</td><td>0.78</td><td>0.92</td></tr>
       <tr><td><span class="chip c-errval"></span>Curiosity</td><td>3</td><td>48.1</td><td class="best">37.9</td><td>20.8</td><td>78</td><td>0.86</td><td>0.89</td><td>0.95</td></tr>
-      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity*</td><td>1</td><td>49.0</td><td>34.1</td><td>18.7</td><td>39</td><td>0.89</td><td>0.91</td><td>0.96</td></tr>
-      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td>3</td><td class="best">49.1</td><td>32.0</td><td>17.1</td><td>30</td><td>0.88</td><td>0.90</td><td>0.96</td></tr>
+      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td>3</td><td class="best">49.3</td><td>34.3</td><td>17.7</td><td>40</td><td>0.89</td><td>0.91</td><td>0.96</td></tr>
+      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td>3</td><td>49.1</td><td>32.0</td><td>17.1</td><td>30</td><td>0.88</td><td>0.90</td><td>0.96</td></tr>
       <tr><td><span class="chip c-realgoal"></span>Replayed goals*</td><td>2</td><td>44.0</td><td>27.8</td><td>18.8</td><td>31</td><td>0.87</td><td>0.91</td><td>0.96</td></tr>
       <tr><td><span class="chip c-randgoal"></span>Random goals</td><td>3</td><td>41.7</td><td>25.9</td><td>20.4</td><td>31</td><td>0.89</td><td>0.92</td><td>0.96</td></tr>
       <tr><td><span class="chip c-random"></span>Random actions</td><td>3</td><td>25.1</td><td>12.7</td><td class="best">16.3</td><td>2</td><td>0.89</td><td>0.93</td><td>0.92</td></tr>
@@ -277,7 +277,7 @@
     <figcaption><strong>Figure 9. Inside the push test.</strong> Every model does its best work in the first plan. Each later plan (the grid lines) knocks the T a little further from the goal. The dotted grey curve at the bottom is random actions with no model.</figcaption>
   </figure>
 
-  <p>After the first plan the three best self-collected models are within a point of each other: 49.1 % for the agent's goals, 49.0 %* with curiosity added, 48.1 % for curiosity. The whole difference in the final score is made afterwards. Over the next 175 actions the agent's-goals model gives back 17.1 points and the random-goals model 15.9; the curiosity model gives back 10.1, about the same as the expert's (10.5).</p>
+  <p>After the first plan the three best self-collected models are within about a point of each other: 49.1 % for the agent's goals, 49.3 % with curiosity added, 48.1 % for curiosity. The whole difference in the final score is made afterwards. Over the next 175 actions the agent's-goals model gives back 17.1 points and the random-goals model 15.9; the curiosity model gives back 10.1, about the same as the expert's (10.5).</p>
 
   <p>So <strong>curiosity's advantage is not that it pushes the T to the goal better. It is that it does less damage once the T is there.</strong> A planner with a perfect model would stand still once the scene matched the goal. Ours keep planning, and whenever the model is slightly wrong about what a small move near the T will do, the T gets bumped. One reading is that this is where curiosity's data pays off: it spends most of its time touching the T, so its model has seen very many examples of exactly these small contacts. The model trained on random data shows the opposite extreme. Its first plan roughly halves the T's distance to the goal, and every plan after that pushes the T <em>away</em> again, until it ends farther from the goal than it started.</p>
 
@@ -290,7 +290,7 @@
     <figcaption><strong>Figure 10. One test, four kinds of goal.</strong> The same final score as in Figure 7, split by where the goal image puts the T.</figcaption>
   </figure>
 
-  <p>It does not. The goal-driven models score 36.0 to 46.6 % when the goal's T is off the marker, and collapse to 9.7 to 17.1 % when it sits on it. The expert's model does the reverse: 33.3 % off the marker, 64.6 % on it. On goals away from the marker it is not the best model: every collector that plans beats it. Curiosity is nearly flat, 39.7 and 35.8 %.</p>
+  <p>It does not. The goal-driven models score 36.0 to 47.9 % when the goal's T is off the marker, and collapse to 9.7 to 15.2 % when it sits on it. The expert's model does the reverse: 33.3 % off the marker, 64.6 % on it. On goals away from the marker it is not the best model: every collector that plans beats it. Curiosity is nearly flat, 39.7 and 35.8 %.</p>
 
   <figure class="wide">
     <a href="assets/maps.png"><img src="assets/maps.png" alt="Two rows of heat maps of the arena, one column per collector and one for the expert: where the agent was and where the T was during the last 10,000 updates." width="2240" height="790" loading="lazy"></a>
@@ -350,7 +350,7 @@
 
   <ul>
     <li><strong>One world.</strong> Everything here is PushT in one arena size. In a world with more objects or with dead ends, curiosity could spend its time very differently, and a goal generator could matter more.</li>
-    <li><strong>Few seeds, and three runs still training.</strong> Most collectors have three seeds; replayed goals has 2 and agent goals + curiosity has 1 so far. Differences of a point or two between neighbouring collectors should not be trusted yet.</li>
+    <li><strong>Few seeds, and one run still training.</strong> Most collectors have three seeds; replayed goals has fewer so far. Differences of a point or two between neighbouring collectors should not be trusted.</li>
     <li><strong>A frozen encoder.</strong> DINOv3 never changes, so nothing here says how collection interacts with learning the representation itself.</li>
     <li><strong>One planner, one budget.</strong> The tests and the goal-driven collectors share one planner and its settings. A planner that knew when to stop would shrink the losses in Figure 9 and could reorder the collectors.</li>
     <li><strong>The explanations are readings, not experiments.</strong> We measured that the expert's model ignores actions, that curiosity collects the most contact, and that each model is best on goals resembling its data. We did not intervene on any of these, so the "why" in this post is our best account, not a result.</li>
