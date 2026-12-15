@@ -18,7 +18,7 @@ html { scroll-behavior: smooth; }
 body {
   font-family: 'EB Garamond', 'Crimson Text', Georgia, serif;
   color: var(--text);
-  max-width: 1320px;
+  max-width: 1180px;
   margin: 40px auto 80px;
   padding: 0 40px;
   line-height: 1.65;
