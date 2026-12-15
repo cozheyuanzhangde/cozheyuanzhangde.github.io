@@ -10,9 +10,9 @@
 body {
   font-family: 'EB Garamond', 'Crimson Text', Georgia, serif;
   color: var(--text);
-  max-width: 1080px;
+  max-width: 1320px;
   margin: 56px auto;
-  padding: 0 36px;
+  padding: 0 40px;
   line-height: 1.65;
   font-size: 20px;
   -webkit-font-smoothing: antialiased;
@@ -79,16 +79,20 @@ p { margin: 0 0 1em 0; }
 
 .header .icons a:hover { color: var(--accent); }
 
-/* a link written as a word, next to the icons */
-.header .icons a.text-btn {
-  font-size: 0.74em;
+/* a link written as a word: next to the icons, and in the top bar of the blog page */
+.text-btn {
+  display: inline-block;
+  color: #4a4a4a;
   font-weight: 600;
   letter-spacing: 0.03em;
   line-height: 1;
   padding: 0.3em 0.8em 0.42em;
   border: 1.5px solid currentColor;
   border-radius: 999px;
+  transition: color 0.15s ease;
 }
+.text-btn:hover { color: var(--accent); text-decoration: none; }
+.header .icons a.text-btn { font-size: 0.74em; }
 .header .icons a.text-btn:hover { text-decoration: none; }
 
 .header .right { text-align: right; }
@@ -183,14 +187,14 @@ ul.plain li { margin-bottom: 4px; }
 .topbar {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   font-size: 0.95em;
   padding-bottom: 14px;
   margin-bottom: 40px;
   border-bottom: 1px solid var(--rule);
 }
 .topbar .home { font-weight: 700; color: var(--text); }
-.topbar .where { color: var(--muted); }
+.topbar .where { display: flex; gap: 10px; font-size: 0.92em; }
 
 .page-title {
   font-size: 2em;

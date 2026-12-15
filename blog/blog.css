@@ -18,9 +18,9 @@ html { scroll-behavior: smooth; }
 body {
   font-family: 'EB Garamond', 'Crimson Text', Georgia, serif;
   color: var(--text);
-  max-width: 1124px;
+  max-width: 1320px;
   margin: 40px auto 80px;
-  padding: 0 32px;
+  padding: 0 40px;
   line-height: 1.65;
   font-size: 21px;
   -webkit-font-smoothing: antialiased;
@@ -35,19 +35,33 @@ a:hover { text-decoration: underline; }
 .topbar {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   font-size: 0.95em;
   padding-bottom: 14px;
   margin-bottom: 44px;
   border-bottom: 1px solid var(--rule);
 }
 .topbar .home { font-weight: 700; color: var(--text); }
-.topbar .where { color: var(--muted); }
+.topbar .where { display: flex; gap: 10px; font-size: 0.92em; }
+
+/* a link written as a word */
+.text-btn {
+  display: inline-block;
+  color: #4a4a4a;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  padding: 0.3em 0.8em 0.42em;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  transition: color 0.15s ease;
+}
+.text-btn:hover { color: var(--accent); text-decoration: none; }
 
 /* ---------- the reading column ---------- */
 
-.post > * { max-width: 820px; margin-left: auto; margin-right: auto; }
-.post > .wide { max-width: 1060px; }
+.post > * { max-width: 1040px; margin-left: auto; margin-right: auto; }
+.post > .wide { max-width: 1240px; }
 
 h1 {
   font-size: 2.25em;
@@ -114,7 +128,7 @@ figure { margin-top: 2em; margin-bottom: 2.1em; }
 figure img, figure video { display: block; width: 100%; height: auto; border-radius: 8px; }
 figure.framed img, figure.framed video { border: 1px solid var(--edge); }
 figure a { display: block; }
-figcaption { font-size: 0.89em; line-height: 1.5; color: var(--muted); margin: 12px auto 0; max-width: 880px; }
+figcaption { font-size: 0.89em; line-height: 1.5; color: var(--muted); margin: 12px auto 0; max-width: 1040px; }
 figcaption strong { color: var(--text); }
 
 /* ---------- table ---------- */
@@ -124,6 +138,8 @@ table.results { border-collapse: collapse; width: 100%; font-family: var(--sans)
 table.results th, table.results td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
 table.results th:first-child, table.results td:first-child { text-align: left; }
 table.results thead th { font-weight: 600; color: var(--muted); border-bottom: 1.5px solid #cfd4da; vertical-align: bottom; white-space: normal; }
+table.results thead th.num { text-align: right; }
+table.results thead th.span { text-align: center; border-bottom: 1px solid var(--rule); padding-bottom: 5px; }
 table.results td.best { font-weight: 700; color: #191919; }
 table.results th.text, table.results td.text { text-align: left; white-space: normal; }
 table.results .sd { font-weight: 400; color: var(--muted); }

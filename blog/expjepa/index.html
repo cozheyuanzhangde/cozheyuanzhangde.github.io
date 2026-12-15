@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../blog.css">
+  <link rel="stylesheet" href="../blog.css?v=3">
   <link rel="icon" href="data:,">
   <script>
     window.MathJax = {
@@ -25,7 +25,7 @@
 
 <nav class="topbar">
   <a class="home" href="../../">Zheyuan "Brian" Zhang</a>
-  <span class="where"><a href="../">Blog</a></span>
+  <span class="where"><a class="text-btn" href="../">blog</a><a class="text-btn" href="../../">home</a></span>
 </nav>
 
 <article class="post">
@@ -65,9 +65,9 @@
   <p>We keep the model, the training budget and the evaluation fixed and vary only the exploration strategy, in a Push-T environment with MuJoCo dynamics. Our main findings are as follows.</p>
 
   <ul>
-    <li><strong>Online learning from experience is effective when exploration is directed.</strong> With random actions the model pushes no better than acting without a model (12.7 % goal coverage). The best strategy reaches 37.9 %, which closes 67 % of the gap to a reference model trained offline on expert demonstrations (50.5 %).</li>
-    <li><strong>Intrinsic motivation is the strongest single objective.</strong> Planning to maximise a learned value of future prediction error keeps the object in motion in 78 % of the frames, against about 30 % for goal-conditioned planning and 2 % for random actions.</li>
-    <li><strong>For goal-conditioned planning, the goal distribution matters.</strong> Random goals are almost never reached, replayed goals are reachable, and agent-written goals are reachable and deliberately structured. Goal coverage improves in that order (25.9, 27.8 and 32.0 %), and adding the intrinsic objective to agent-written goals improves it further (34.3 %).</li>
+    <li><strong>Online learning from experience is effective when exploration is directed.</strong> With random actions the model is the weakest on every pushing metric, and at the end of a test episode its goal coverage (12.7 %) is no higher than that of random actions without a model (12.0 %). Directed strategies improve every metric, and on each metric the best online strategy closes about two thirds of the gap to a reference model trained offline on expert demonstrations.</li>
+    <li><strong>Intrinsic motivation and agent-written goals lead on different metrics.</strong> We report the goal coverage after the first plan, at the end of the episode and at its best during the episode. Planning to maximise a learned value of future prediction error keeps the object in motion in 78 % of the frames and yields the highest goal coverage at the end of the episode (37.9 %). Agent-written goals yield the highest best coverage (64.0 %), and the two are level after the first plan (48.1 and 49.1 %).</li>
+    <li><strong>For goal-conditioned planning, the goal distribution matters.</strong> Random goals are almost never reached, replayed goals are reachable, and agent-written goals are reachable and deliberately structured. All three metrics improve in that order (at the end of the episode, 25.9, 27.8 and 32.0 %), and adding the intrinsic objective to agent-written goals raises the goal coverage at the end of the episode further (34.3 %).</li>
   </ul>
 
   <h2 id="prelim">2. Preliminaries</h2>
@@ -204,7 +204,15 @@
 
   <p><strong>Model and training.</strong> The world model is LeWM with a DINOv3 ViT-B/16 encoder<sup><a href="#ref-dinov3">12</a></sup> that is kept frozen. The encoder \(f_\theta\) thus consists of the frozen backbone, whose class token summarises the image, followed by a trainable projection to the latent state. The predictor, the action encoder and the loss of Eq. (4) are those of LeWM. Each run consists of 100,000 updates with batch size 128, which corresponds to 12.8 million environment steps.</p>
 
-  <p><strong>Evaluation.</strong> Every 5,000 updates the current model is evaluated with the planner of Section 2.4 on two fixed sets of cases (Figure 3). In <em>Reach</em> (100 cases), the goal image differs from the start only in the position of the agent, and the agent has 50 actions. The metric is the remaining distance between the agent and its goal position, which is 162 px before acting. In <em>Push</em> (120 cases), the goal image shows the T in a new pose that resulted from an actual push, so every goal is attainable, and the agent has 200 actions. The metric is the <strong>goal coverage</strong>, the percentage of the goal T's area that the T covers at the end of the episode. Without any movement the goal coverage is 6.8 %. The Push cases are divided equally into four groups by how much of the marker the goal T covers. We report the average of the last three evaluations of a run, and all results are averaged over three runs with different random seeds.</p>
+  <p><strong>Evaluation.</strong> Every 5,000 updates the current model is evaluated with the planner of Section 2.4 on two fixed sets of cases (Figure 3). In <em>Reach</em> (100 cases), the goal image differs from the start only in the position of the agent, and the agent has 50 actions. The metric is the remaining distance between the agent and its goal position, which is 162 px before acting. In <em>Push</em> (120 cases), the goal image shows the T in a new pose that resulted from an actual push, so every goal is attainable. The agent has 200 actions, which amounts to eight consecutive plans of 25 actions. We measure the <strong>goal coverage</strong>, the percentage of the goal T's area that the T covers, which is 6.8 % before acting. We report it at three points of the episode.</p>
+
+  <ul>
+    <li><strong>First plan.</strong> The goal coverage after the first plan has been executed, that is, after 25 actions. It measures the quality of a single plan from the start state.</li>
+    <li><strong>End of episode.</strong> The goal coverage after all 200 actions. The planner has no termination criterion, so this metric additionally requires that planning from states near the goal preserves what earlier plans achieved.</li>
+    <li><strong>Best.</strong> The highest goal coverage attained at any step of the episode. It is an upper bound on the other two and would be attained only by a controller that stops at the right moment.</li>
+  </ul>
+
+  <p>The Push cases are divided equally into four groups by how much of the marker the goal T covers. We report the average of the last three evaluations of a run, and all results are averaged over three runs with different random seeds.</p>
 
   <p><strong>Reference.</strong> To put the numbers in context, we also train the same model <em>offline</em> on expert demonstrations, following the data recipe of DINO-WM:<sup><a href="#ref-dinowm">2</a></sup> 18,685 episodes derived from a scripted expert that has access to the simulator state and pushes the T towards the marker. This model does not learn from its own experience and is not one of the compared methods. It appears in tables and figures only as a reference for what a curated dataset achieves with the same model and number of updates.</p>
 
@@ -215,32 +223,38 @@
   <div class="table-wrap">
     <table class="results">
       <thead>
-        <tr><th>Method</th><th class="text">Planner objective during training</th><th>Push: goal coverage (%) ↑</th><th>Reach: distance (px) ↓</th></tr>
+        <tr><th rowspan="2">Method</th><th class="text" rowspan="2">Planner objective during training</th><th class="span" colspan="3">Push: goal coverage (%) ↑</th><th class="num" rowspan="2">Reach: distance (px) ↓</th></tr>
+        <tr><th class="num">first plan</th><th class="num">end of episode</th><th class="num">best</th></tr>
       </thead>
       <tbody>
-      <tr class="group"><td colspan="4">Online learning from experience</td></tr>
-      <tr><td><span class="chip c-random"></span>Random actions</td><td class="text">none</td><td>12.7 <span class="sd">± 1.1</span></td><td class="best">16.3 <span class="sd">± 0.8</span></td></tr>
-      <tr><td><span class="chip c-errval"></span>Curiosity</td><td class="text">error value</td><td class="best">37.9 <span class="sd">± 2.1</span></td><td>20.8 <span class="sd">± 1.0</span></td></tr>
-      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td class="text">goal image</td><td>25.9 <span class="sd">± 1.4</span></td><td>20.4 <span class="sd">± 1.2</span></td></tr>
-      <tr><td><span class="chip c-realgoal"></span>Replayed goals<sup>†</sup></td><td class="text">goal image</td><td>27.8 <span class="sd">± 0.4</span></td><td>18.8 <span class="sd">± 0.0</span></td></tr>
-      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td class="text">goal image</td><td>32.0 <span class="sd">± 3.2</span></td><td>17.1 <span class="sd">± 1.2</span></td></tr>
-      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td class="text">goal image + error value</td><td>34.3 <span class="sd">± 2.8</span></td><td>17.7 <span class="sd">± 1.0</span></td></tr>
-      <tr class="group"><td colspan="4">Reference, not learned from own experience</td></tr>
-      <tr class="ref"><td>Offline training on expert demonstrations</td><td class="text">–</td><td>50.5 <span class="sd">± 0.7</span></td><td>66.9 <span class="sd">± 3.5</span></td></tr>
-      <tr class="ref"><td>No movement</td><td class="text">–</td><td>6.8</td><td>162</td></tr>
+      <tr class="group"><td colspan="6">Online learning from experience</td></tr>
+      <tr><td><span class="chip c-random"></span>Random actions</td><td class="text">none</td><td>25.1 <span class="sd">± 0.4</span></td><td>12.7 <span class="sd">± 1.1</span></td><td>51.4 <span class="sd">± 1.7</span></td><td class="best">16.3 <span class="sd">± 0.8</span></td></tr>
+      <tr><td><span class="chip c-errval"></span>Curiosity</td><td class="text">error value</td><td>48.1 <span class="sd">± 1.6</span></td><td class="best">37.9 <span class="sd">± 2.1</span></td><td>59.2 <span class="sd">± 0.9</span></td><td>20.8 <span class="sd">± 1.0</span></td></tr>
+      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td class="text">goal image</td><td>41.7 <span class="sd">± 1.0</span></td><td>25.9 <span class="sd">± 1.4</span></td><td>59.2 <span class="sd">± 0.8</span></td><td>20.4 <span class="sd">± 1.2</span></td></tr>
+      <tr><td><span class="chip c-realgoal"></span>Replayed goals<sup>†</sup></td><td class="text">goal image</td><td>44.0 <span class="sd">± 0.3</span></td><td>27.8 <span class="sd">± 0.4</span></td><td>60.2 <span class="sd">± 1.3</span></td><td>18.8 <span class="sd">± 0.0</span></td></tr>
+      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td class="text">goal image</td><td>49.1 <span class="sd">± 2.4</span></td><td>32.0 <span class="sd">± 3.2</span></td><td class="best">64.0 <span class="sd">± 1.4</span></td><td>17.1 <span class="sd">± 1.2</span></td></tr>
+      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td class="text">goal image + error value</td><td class="best">49.3 <span class="sd">± 1.4</span></td><td>34.3 <span class="sd">± 2.8</span></td><td>63.8 <span class="sd">± 0.5</span></td><td>17.7 <span class="sd">± 1.0</span></td></tr>
+      <tr class="group"><td colspan="6">Reference, not learned from own experience</td></tr>
+      <tr class="ref"><td>Offline training on expert demonstrations</td><td class="text">–</td><td>60.9 <span class="sd">± 1.1</span></td><td>50.5 <span class="sd">± 0.7</span></td><td>70.0 <span class="sd">± 0.6</span></td><td>66.9 <span class="sd">± 3.5</span></td></tr>
+      <tr class="ref"><td>Random actions without a model</td><td class="text">–</td><td>13.8</td><td>12.0</td><td>20.2</td><td>256</td></tr>
+      <tr class="ref"><td>No movement</td><td class="text">–</td><td>6.8</td><td>6.8</td><td>6.8</td><td>162</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="table-note"><strong>Table 2. Main results.</strong> Mean ± standard deviation over three runs. Bold marks the best online method. <sup>†</sup>Two runs.</p>
+  <p class="table-note"><strong>Table 2. Main results.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Mean ± standard deviation over three runs. Bold marks the best online method in each column. <sup>†</sup>Two runs.</p>
 
   <figure class="wide">
-    <a href="assets/curves.png"><img src="assets/curves.png" alt="Two line charts against training updates. Left: goal coverage on Push, where curiosity is the best online method and random actions the worst. Right: remaining distance on Reach, where all online methods fall to about 20 px." width="2240" height="900" loading="lazy"></a>
-    <figcaption><strong>Figure 4. Evaluation during training.</strong> Lines show the mean over runs and bands the range across runs. The grey dashed line is the offline expert reference.</figcaption>
+    <a href="assets/curves.png"><img src="assets/curves.png" alt="Four line charts against training updates. Push after the first plan: curiosity and the two strategies with agent-written goals are highest among the online methods. Push at the end of the episode: curiosity is highest. Push at its best: the two strategies with agent-written goals are highest. Reach: all online methods fall to about 20 px." width="2240" height="750" loading="lazy"></a>
+    <figcaption><strong>Figure 4. Evaluation during training.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Lines show the mean over runs and bands the range across runs. The grey dashed line is the offline expert reference.</figcaption>
   </figure>
 
-  <p>Table 2 and Figure 4 give the main comparison. With random actions the model reaches a goal coverage of 12.7 %, which is no better than executing random actions at test time without a model (12.0 %). All directed strategies at least double this number. Curiosity is the best online method with 37.9 %, followed by agent goals with curiosity (34.3 %) and agent-written goals (32.0 %). The margins between these three are comparable to the variation across runs. Replayed goals (27.8 %) and random goals (25.9 %) follow. Curiosity leads at every evaluation from 35,000 updates onwards, and from 65,000 updates the two strategies with agent-written goals stay ahead of replayed and random goals.</p>
+  <p>Table 2 and Figure 4 give the main comparison. With random actions the model is the weakest on all three Push metrics. At the end of the episode its goal coverage (12.7 %) is no higher than that of random actions executed without a model (12.0 %). Its best coverage (51.4 %) is well above that of random actions (20.2 %), so the planner brings the T partly onto the goal during the episode but does not keep it there. Every directed strategy improves on random actions on every metric.</p>
 
-  <p>All online methods solve Reach, with a remaining distance of 16.3 to 20.8 px. The offline expert reference attains the highest goal coverage on Push (50.5 %) and the largest remaining distance on Reach (66.9 px). Curiosity closes 67 % of the gap in goal coverage between random actions and this reference without access to demonstrations or simulator state.</p>
+  <p>The ranking of the directed strategies depends on the metric. <em>After the first plan</em>, Curiosity (48.1 %), agent-written goals (49.1 %) and agent goals with curiosity (49.3 %) are level within the variation across runs, and ahead of replayed goals (44.0 %) and random goals (41.7 %). <em>At the end of the episode</em>, Curiosity is the best online method with 37.9 %, followed by agent goals with curiosity (34.3 %), agent-written goals (32.0 %), replayed goals (27.8 %) and random goals (25.9 %). The margins between the first three are comparable to the variation across runs. <em>On the best coverage</em>, the two strategies with agent-written goals lead with 64.0 and 63.8 %, and Curiosity, replayed goals and random goals lie between 59.2 and 60.2 %. These orderings are stable during training (Figure 4). Curiosity leads at the end of the episode at every evaluation from 35,000 updates onwards, and the two strategies with agent-written goals lead on the best coverage from 45,000 updates onwards.</p>
+
+  <p>Taken together, the three metrics separate two abilities. Agent-written goals yield the model that brings the T closest to the goal at some point of the episode, and Curiosity yields the model that retains the most of its goal coverage when planning continues. Between the first plan and the end of the episode the goal coverage decreases by 10.1 points for Curiosity and by 17.1 points for agent-written goals (Section 6.4). Adding the intrinsic objective to agent-written goals keeps their best coverage and reduces this decrease to 15.1 points.</p>
+
+  <p>All online methods solve Reach, with a remaining distance of 16.3 to 20.8 px. The offline expert reference attains the highest goal coverage on all three Push metrics (60.9, 50.5 and 70.0 %) and the largest remaining distance on Reach (66.9 px). On each Push metric the best online strategy closes about two thirds of the gap between random actions and this reference (68, 67 and 68 %), without access to demonstrations or simulator state.</p>
 
   <h3 id="r-experience">6.2 Experience under each strategy</h3>
 
@@ -288,18 +302,20 @@
 
   <p>Random goals ask the T to move by 464 px and to rotate by 92° within a single plan of 25 actions. The T ends closer to its goal pose in 24 % of the goals, and the latent distance to the goal image decreases by only 13 %. Such goals act as a direction in which to push and are not reached. Replayed goals ask for 47 px and 20°, and the latent distance decreases by 84 %. Agent-written goals are similarly reachable but more structured. They ask for smaller displacements and rotations (30 px and 8°), and 31 % of them leave the T in place and reposition the agent for the next contact (Section 6.5).</p>
 
-  <p>On Push (Table 2), random goals are the weakest of the three strategies and agent-written goals the strongest. Reachable goals yield experience in which the planner succeeds in bringing the object to a target pose, which is the behaviour that the evaluation measures. The gain of replayed over random goals is small, however. Replayed goals reproduce the statistics of the agent's past pushes, whereas the agent-written generator shapes them, and the larger gain comes with the latter.</p>
+  <p>On Push (Table 2), random goals are the weakest of the three strategies and agent-written goals the strongest on all three metrics. Reachable goals yield experience in which the planner succeeds in bringing the object to a target pose, which is the behaviour that the evaluation measures. The gain of replayed over random goals is small, however. Replayed goals reproduce the statistics of the agent's past pushes, whereas the agent-written generator shapes them, and the larger gain comes with the latter.</p>
 
   <h3 id="r-analysis">6.4 Analysis of the Push evaluation</h3>
 
   <figure class="wide">
     <a href="assets/analysis.png"><img src="assets/analysis.png" alt="Left: goal coverage by group of goals. The goal-conditioned methods fall from above 36 % to below 16 % as the goal T moves onto the marker, curiosity stays near 38 %, and the offline expert rises from 33 % to 65 %. Right: goal coverage over the 200 actions of an episode, which peaks after 25 actions for every method and then decreases." width="2240" height="880" loading="lazy"></a>
-    <figcaption><strong>Figure 9. Goal coverage on Push,</strong> (a) by the share of the goal T that lies on the marker and (b) over the 200 actions of a test episode. The grey dashed line is the offline expert reference.</figcaption>
+    <figcaption><strong>Figure 9. Goal coverage on Push,</strong> (a) at the end of the episode, by the share of the goal T that lies on the marker, and (b) over the 200 actions of a test episode. The grey dashed line is the offline expert reference.</figcaption>
   </figure>
 
-  <p><strong>Performance depends on where the goal lies.</strong> Figure 9a splits the Push cases by the position of the goal T relative to the marker. The goal-conditioned strategies perform best when the goal T lies away from the marker (36.0 to 47.9 %) and worst when it lies on the marker (9.7 to 15.2 %). Curiosity is nearly uniform across the groups (35.8 to 39.7 %). This agrees with Figure 5: Curiosity concentrates its interaction at the centre of the arena, where the marker is. The offline expert reference shows the opposite profile. Its goal coverage is 64.6 % for goals on the marker, where its demonstrations end, and 33.3 % for goals away from it, which is below every directed online strategy.</p>
+  <p><strong>Performance depends on where the goal lies.</strong> Figure 9a splits the goal coverage at the end of the episode by the position of the goal T relative to the marker. The goal-conditioned strategies perform best when the goal T lies away from the marker (36.0 to 47.9 %) and worst when it lies on the marker (9.7 to 15.2 %). Curiosity is nearly uniform across the groups (35.8 to 39.7 %). This agrees with Figure 5: Curiosity concentrates its interaction at the centre of the arena, where the marker is. The offline expert reference shows the opposite profile. Its goal coverage is 64.6 % for goals on the marker, where its demonstrations end, and 33.3 % for goals away from it, which is below every directed online strategy.</p>
 
-  <p><strong>Goal coverage peaks after the first plan.</strong> Figure 9b shows the goal coverage during a test episode. For every model it is highest after the first plan (41.7 to 49.3 % for the directed online strategies) and decreases with each further plan, by 10.1 to 17.1 points until the end of the episode. The planner has no termination criterion and continues to plan from states that are already close to the goal. The loss is smallest for Curiosity (10.1 points) and largest for agent-written goals (17.1 points). Since it affects all models, including the offline reference, we attribute it to the accuracy of planning near the goal and not to a particular exploration strategy.</p>
+  <p><strong>Goal coverage peaks after the first plan.</strong> Figure 9b shows the mean goal coverage during a test episode. For every model it is highest after the first plan (41.7 to 49.3 % for the directed online strategies) and decreases with each further plan, by 10.1 to 17.1 points until the end of the episode. This decrease is the difference between the first-plan and the end-of-episode columns of Table 2. The planner has no termination criterion and continues to plan from states that are already close to the goal. The loss is smallest for Curiosity (10.1 points) and largest for agent-written goals (17.1 points). Since it affects all models, including the offline reference, we attribute it to the accuracy of planning near the goal and not to a particular exploration strategy.</p>
+
+  <p><strong>The best coverage is attained at different times.</strong> The best coverage in Table 2 exceeds the peak of the mean curve in Figure 9b because the cases attain their maxima at different steps. For the online strategies the maximum falls within the first plan in 36 to 44 % of the cases and in a later plan otherwise. Later plans thus often improve on the first one, but the improvement is not kept until the end of the episode. The difference between the best coverage and the coverage at the end of the episode, 21.3 to 33.3 points for the directed strategies, bounds what a termination criterion could recover.</p>
 
   <h3 id="r-agent">6.5 Evolution of the agent-written goal generator</h3>
 
@@ -336,11 +352,11 @@
     <li><strong>World model and evaluation.</strong> SENSEI builds on a reconstruction-based world model and evaluates it by the interactions that exploration discovers and by how quickly task policies can be learned with it. We train a JEPA and evaluate it by zero-shot planning towards goal images.</li>
   </ul>
 
-  <p>The findings differ as well. SENSEI reports that semantic guidance improves over exploration by uncertainty alone. In our setting the purely intrinsic objective remains ahead of agent-written goals, and the two are complementary. Related uses of language models that write code for agents include Eureka,<sup><a href="#ref-eureka">14</a></sup> where the program is a reward function, and Voyager,<sup><a href="#ref-voyager">15</a></sup> where it is a library of skills.</p>
+  <p>The findings differ as well. SENSEI reports that semantic guidance improves over exploration by uncertainty alone. In our setting neither is uniformly better: the intrinsic objective leads at the end of an episode, and agent-written goals lead on the best coverage (Section 6.1). Related uses of language models that write code for agents include Eureka,<sup><a href="#ref-eureka">14</a></sup> where the program is a reward function, and Voyager,<sup><a href="#ref-voyager">15</a></sup> where it is a library of skills.</p>
 
   <h2 id="conclusion">8. Conclusion</h2>
 
-  <p>We studied online training of a JEPA world model from the agent's own experience and compared exploration strategies under a fixed model, training budget and evaluation. Directed exploration is necessary: with random actions the model observes almost no object interaction and cannot plan a push. An intrinsic objective, a learned value of future prediction error that the planner maximises directly, yields the best model and closes about two thirds of the gap to a reference trained offline on expert demonstrations. For goal-conditioned planning, performance follows the reachability and the structure of the goal distribution, from random goals to replayed goals to goals written and revised by a coding agent, and agent-written goals combine well with the intrinsic objective.</p>
+  <p>We studied online training of a JEPA world model from the agent's own experience and compared exploration strategies under a fixed model, training budget and evaluation. Directed exploration is necessary: with random actions the model observes almost no object interaction and is the weakest on every metric. An intrinsic objective, a learned value of future prediction error that the planner maximises directly, yields the highest goal coverage at the end of an episode, and goals written and revised by a coding agent yield the highest best coverage. On each metric the best online strategy closes about two thirds of the gap to a reference trained offline on expert demonstrations. For goal-conditioned planning, performance follows the reachability and the structure of the goal distribution, from random goals to replayed goals to goals written and revised by a coding agent, and agent-written goals combine well with the intrinsic objective.</p>
 
   <p>The analysis also identifies what remains open. All models lose goal coverage when planning continues near the goal, and the goal-conditioned strategies gather little experience at the centre of the arena, where Curiosity concentrates. Extending ExpJEPA to environments with several objects and to encoders that are trained end to end is the natural next step.</p>
 
@@ -374,7 +390,7 @@
 }</pre>
 
   <footer class="end">
-    <p><a href="../">← All posts</a> · <a href="../../">Homepage</a></p>
+    <p><a href="../">← All posts</a> · <a href="../../">Home</a></p>
   </footer>
 
 </article>
