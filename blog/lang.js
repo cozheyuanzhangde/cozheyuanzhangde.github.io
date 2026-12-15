@@ -1,6 +1,6 @@
 /* The blog's language switch (see lang.css). This file is loaded in the head, so the language is set before the
-   page is drawn. The page starts in the language of ?lang=zh or ?lang=en in its address, or else in the language
-   chosen last in this browser, or else in English. A choice is kept in the browser for all pages of the blog. */
+   page is drawn. The page always starts in English, unless its address says ?lang=zh. A choice made with the
+   switch holds for the page in view and is written into its address. Nothing is kept in the browser. */
 (function () {
   "use strict";
   var root = document.documentElement;
@@ -8,13 +8,7 @@
   // the tab's title: the English one is the page's <title>, the Chinese one is <html data-title-zh>
   var titles = { en: document.title, zh: root.getAttribute("data-title-zh") };
 
-  function stored() {
-    try { return window.localStorage.getItem(KEY); } catch (error) { return null; }
-  }
-
-  function store(lang) {
-    try { window.localStorage.setItem(KEY, lang); } catch (error) { /* a browser that keeps nothing */ }
-  }
+  try { window.localStorage.removeItem(KEY); } catch (error) { /* nothing was kept */ }   // a choice kept by an earlier version
 
   function show(lang) {
     root.setAttribute("data-lang", lang);
@@ -49,7 +43,6 @@
     if (lang !== "en" && lang !== "zh" || lang === now) return;
     var mark = null;
     try { if (window.pageYOffset > 0) mark = place(now); } catch (error) { mark = null; }
-    store(lang);
     show(lang);
     try {   // the address says the language, so a copied link opens in it
       var url = new URL(window.location.href);
@@ -71,9 +64,7 @@
 
   var asked = null;
   try { asked = new URLSearchParams(window.location.search).get("lang"); } catch (error) { asked = null; }
-  if (asked !== "zh" && asked !== "en") asked = null;
-  if (asked) store(asked);
-  show(asked || (stored() === "zh" ? "zh" : "en"));
+  show(asked === "zh" ? "zh" : "en");
 
   document.addEventListener("DOMContentLoaded", function () {
     show(root.getAttribute("data-lang"));   // the buttons exist now
