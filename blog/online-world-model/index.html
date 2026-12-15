@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Online World Model Training From Experience</title>
   <meta name="author" content="Zheyuan Zhang">
-  <meta name="description" content="A latent world model collects its own training data in six ways, from random actions to curiosity to goals written by a coding agent, and is compared with one trained on expert demonstrations.">
+  <meta name="description" content="A latent world model is trained online from its own experience, without rewards or demonstrations. We compare exploration by intrinsic motivation and by goal-conditioned planning, including goals written by a coding agent.">
   <!-- Draft under review: this line keeps search engines away. Delete it to make the post findable. -->
   <meta name="robots" content="noindex">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,6 +13,13 @@
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../blog.css">
   <link rel="icon" href="data:,">
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [ ['\\(', '\\)'] ], displayMath: [ ['\\[', '\\]'] ] },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
 </head>
 <body>
 
@@ -26,352 +33,335 @@
   <div class="kicker">Research notes · World models · Exploration</div>
   <h1>Online World Model Training From Experience
     <span class="sub">Revisiting Intrinsic Motivation and Goal-Conditioned Planning</span></h1>
-  <p class="deck">A world model can only plan through what it has seen. We let one collect its own experience in six different ways, from pure noise to goals written by a coding agent, and measure how close each gets to a model raised on an expert's demonstrations.</p>
+  <p class="deck">We study how a latent world model can be trained online from its own experience, without rewards, demonstrations or a task. With the model, the training budget and the evaluation held fixed, we compare exploration strategies based on intrinsic motivation and on goal-conditioned planning, including goals written by a coding agent.</p>
   <p class="byline">Written by <strong>Zheyuan Zhang</strong> · Updated on December 14, 2026</p>
-  <p class="note">Work in progress: one of the 21 runs was still training when this was written, so entries marked * rest on fewer than three seeds and will be updated. This post was drafted with help from an LLM; every number and figure comes from the experiment logs.</p>
 
   <figure class="wide framed">
-    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/hero_poster.jpg" width="1224" height="966" aria-label="Six panels, each showing one episode of a different way of collecting data: random actions, random goals, replayed goals, agent-written goals, curiosity and expert demonstrations."><source src="assets/hero.mp4" type="video/mp4"></video>
-    <figcaption><strong>One typical episode from each way of collecting data</strong>, at the end of training (the expert's is one episode of its fixed dataset). The blue dot is the agent, the grey block is the T; the thin line is the agent's path and the thick line the T's. For each panel we drew 12 random episodes, sorted them by how far the T ended from where it began, and show the median one, so nothing here is hand-picked. Random actions wander past the T. The goal-driven collectors walk up to it and push it somewhere. Curiosity never lets go of it. The expert parks it on the green marker.</figcaption>
+    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/hero_poster.jpg" width="1224" height="910" aria-label="Six panels, each showing an example episode of one exploration strategy: random actions, random goals, replayed goals, agent-written goals, agent goals with curiosity, and curiosity."><source src="assets/hero.mp4" type="video/mp4"></video>
+    <figcaption><strong>Figure 1. An example episode of each exploration strategy, late in training.</strong> The blue disc is the agent and the grey block is the T. The thin line traces the agent and the thick line traces the T.</figcaption>
   </figure>
-
-  <div class="tldr">
-    <div class="label">In short</div>
-    <ul>
-      <li>We train a latent world model (LeWorldModel on frozen DINOv3 features) <strong>online</strong>: the data it learns from is collected by a planner that runs on the very model being trained. There is no policy and no reward anywhere.</li>
-      <li>With the model, the budget and the tests fixed, we change only <strong>who chooses the actions</strong>: noise, three kinds of goal-conditioned planning (random goals, replayed goals, goals written by a coding agent), curiosity, and a mix of the last two.</li>
-      <li><strong>Curiosity ends up the best self-taught pusher</strong>: 37.9 % on our push test, against 12.7 % for random data and 50.5 % for expert demonstrations. It closes about two-thirds of the gap to the expert without ever seeing a demonstration.</li>
-      <li>The expert's model pushes best but is the only one that cannot reliably walk the agent to a point, and its predictions barely depend on the action. <strong>Data that looks like the test is not the same as data that teaches control.</strong></li>
-    </ul>
-  </div>
 
   <nav class="toc">
     <div class="label">Contents</div>
     <ol>
-      <li><a href="#why">A world model is what it eats</a></li>
-      <li><a href="#setup">The setup, in one loop</a></li>
-      <li><a href="#collectors">Six ways to choose an action</a></li>
-      <li><a href="#data">What the collected data looks like</a></li>
+      <li><a href="#intro">Introduction</a></li>
+      <li><a href="#prelim">Preliminaries</a></li>
+      <li><a href="#method">Online Learning From Experience</a></li>
+      <li><a href="#strategies">Exploration Strategies</a></li>
+      <li><a href="#setup">Experimental Setup</a></li>
       <li><a href="#results">Results</a></li>
-      <li><a href="#agent">Reading the coding agent's notebook</a></li>
-      <li><a href="#takeaways">Takeaways</a></li>
-      <li><a href="#limits">What this does not show</a></li>
+      <li><a href="#related">Related Work</a></li>
+      <li><a href="#conclusion">Conclusion</a></li>
     </ol>
   </nav>
 
-  <h2 id="why">1. A world model is what it eats</h2>
+  <h2 id="intro">1. Introduction</h2>
 
-  <p>Put an agent in a room with one movable object and let it press random buttons for 12.8 million steps. How often does the object move? In our arena: in 2.1 % of the frames. In 89 % of the episodes, the object ends within 50 px of where it started.</p>
+  <p>World models that predict in a learned latent space<sup><a href="#ref-jepa">1</a></sup> have become a practical basis for planning from pixels. Given a goal image, a planner searches for the action sequence whose predicted outcome lies closest to the goal in latent space. DINO-WM<sup><a href="#ref-dinowm">2</a></sup> and LeWorldModel (LeWM)<sup><a href="#ref-lewm">3</a></sup> show that such models support zero-shot reaching and object pushing. In both, the model is trained offline on a fixed dataset, which for manipulation consists largely of expert demonstrations.</p>
 
-  <p>A world model trained on that stream has mostly watched a dot wander across an empty floor. Ask it to plan a push and it does about as well as flailing: 12.7 % on our push test, against 12.0 % for random actions with no model at all.</p>
+  <p>This post studies the complementary setting, in which the world model is trained <strong>online from its own experience</strong>. The agent acts in the environment with the model it currently has, its experience enters a replay buffer, and the model is updated from that buffer. There is no reward, no demonstration and no task during training. In this setting the central design choice is the <strong>exploration strategy</strong>, the objective that the agent pursues while it acts, because it determines what the model can learn from. We refer to the resulting framework as <strong>ExpJEPA</strong>, a joint-embedding predictive world model learned from experience.</p>
 
-  <p>This is why latent world models such as DINO-WM<sup><a href="#ref-dinowm">2</a></sup> and LeWorldModel<sup><a href="#ref-lewm">1</a></sup> are trained on <strong>demonstrations</strong>. Someone who already knows the task collects the data, and the model learns the part of the world that the expert walks through. It works, and we reproduce it below. But it assumes away the hard part. In a new environment there is no expert. There is only a model, a body, and time.</p>
+  <p>Two families of exploration objectives have a long history. <em>Intrinsic motivation</em> rewards the agent for transitions that its model predicts poorly.<sup><a href="#ref-schmidhuber">4</a>,<a href="#ref-icm">5</a>,<a href="#ref-p2e">6</a></sup> <em>Goal-conditioned exploration</em> lets the agent set itself goals and attempt to reach them.<sup><a href="#ref-her">7</a>,<a href="#ref-goexplore">8</a>,<a href="#ref-lexa">9</a></sup> Both were developed mainly for agents that train a policy on the exploration objective. We revisit them for JEPA world models, where behaviour results from planning in latent space and no policy is learned. The planner then optimises the exploration objective directly, and because planning is conditioned on a goal image, any procedure that produces goal images is an exploration strategy. We study three such procedures: goals sampled at random, goals replayed from the agent's own past, and goals proposed by a program that a coding agent writes and revises during training.</p>
 
-  <p>So this post asks one narrow question and tries to answer it carefully: <strong>if a world model has to collect its own experience, who should choose the actions?</strong> Two families of answers are decades old. <em>Intrinsic motivation</em> says: go where your predictions fail.<sup><a href="#ref-schmidhuber">3</a>,<a href="#ref-icm">4</a>,<a href="#ref-p2e">5</a></sup> <em>Goal-conditioned exploration</em> says: set yourself goals and practise reaching them.<sup><a href="#ref-her">6</a>,<a href="#ref-goexplore">7</a>,<a href="#ref-lexa">8</a></sup> Both were mostly studied with learned policies and, sooner or later, a reward. Here there is neither. The only thing that learns is the world model, and every behaviour comes from planning through it. That makes the comparison unusually clean: a collector can only help by changing what the model gets to see.</p>
+  <p>We keep the model, the training budget and the evaluation fixed and vary only the exploration strategy, in a Push-T environment with MuJoCo dynamics. Our main findings are as follows.</p>
 
-  <p>We also try a newer answer, in the spirit of letting language models write rewards and curricula:<sup><a href="#ref-eureka">9</a>,<a href="#ref-voyager">10</a></sup> hand the job of inventing goals to a <strong>coding agent</strong> that watches the data come in and rewrites its own goal-proposing code twenty times during a run.</p>
+  <ul>
+    <li><strong>Online learning from experience is effective when exploration is directed.</strong> With random actions the model pushes no better than acting without a model (12.7 % goal coverage). The best strategy reaches 37.9 %, which closes 67 % of the gap to a reference model trained offline on expert demonstrations (50.5 %).</li>
+    <li><strong>Intrinsic motivation is the strongest single objective.</strong> Planning to maximise a learned value of future prediction error keeps the object in motion in 78 % of the frames, against about 30 % for goal-conditioned planning and 2 % for random actions.</li>
+    <li><strong>For goal-conditioned planning, the goal distribution matters.</strong> Random goals are almost never reached, replayed goals are reachable, and agent-written goals are reachable and deliberately structured. Goal coverage improves in that order (25.9, 27.8 and 32.0 %), and adding the intrinsic objective to agent-written goals improves it further (34.3 %).</li>
+  </ul>
 
-  <h2 id="setup">2. The setup, in one loop</h2>
+  <h2 id="prelim">2. Preliminaries</h2>
 
-  <p><strong>The world.</strong> We use PushT,<sup><a href="#ref-dp">11</a></sup> the familiar task in which a disc pushes a T-shaped block, with MuJoCo dynamics and one change: the arena is 1024 px wide, twice the usual side. That is on purpose. In the usual arena a random agent bumps into the T all the time and exploration is hardly a problem; in the larger one, contact has to be sought. Walls keep the agent and the T inside. The model sees 512-px frames and the agent's own position, an action is a small step in x and y, and an episode lasts 200 steps from a random layout.</p>
+  <h3 id="prelim-setting">2.1 Problem setting</h3>
+
+  <p>We consider a controlled dynamical system that is observed through images. At step \(t\) the agent receives an image \(o_t\) and applies an action \(a_t \in [-1, 1]^{2}\). No reward is defined. A world model is evaluated by <em>goal-image planning</em>: given the current image and a goal image \(o_g\), it must produce actions that make the scene match the goal.</p>
+
+  <h3 id="prelim-jepa">2.2 Joint-embedding predictive architectures</h3>
+
+  <p>A JEPA world model<sup><a href="#ref-jepa">1</a></sup> consists of an encoder \(f_\theta\) that maps an observation to a latent state and a predictor \(p_\phi\) that advances latent states given actions,</p>
+
+  \[ z_t = f_\theta(o_t), \qquad \hat z_{t+1} = p_\phi\big(z_{t-N+1:t},\; a_{t-N+1:t}\big), \tag{1} \]
+
+  <p>where \(N\) is the length of the context. The model is trained so that \(\hat z_{t+1}\) matches \(z_{t+1}\), the encoding of the observation that actually followed. Prediction takes place entirely in latent space and no image is reconstructed, so the latent state may discard detail that does not help prediction. The difficulty is representational collapse: an encoder with constant output attains zero prediction error. Common remedies are a target encoder with a stop-gradient, or an encoder that is pretrained and kept frozen, as in DINO-WM.<sup><a href="#ref-dinowm">2</a></sup></p>
+
+  <h3 id="prelim-lewm">2.3 LeWorldModel</h3>
+
+  <p>LeWM<sup><a href="#ref-lewm">3</a></sup> trains the encoder and the predictor jointly with two loss terms, without a stop-gradient or a target network. Following LeWM, one model step spans five environment steps: \(o_t\) denotes the frame at the start of model step \(t\), and \(a_t \in \mathbb{R}^{10}\) the block of five actions executed until the next frame. For a training window of \(N + 1\) frames with latent dimension \(d\), the prediction loss is</p>
+
+  \[ \mathcal{L}_{\mathrm{pred}} = \frac{1}{N d} \sum_{t=1}^{N} \big\lVert\, p_\phi(z_{1:t},\, a_{1:t}) - z_{t+1} \big\rVert_2^2 , \tag{2} \]
+
+  <p>with gradients flowing through both the prediction and its target. Collapse is prevented by the Sketched Isotropic Gaussian Regulariser (SIGReg), which pushes the distribution of latent states in a batch towards \(\mathcal{N}(0, I_d)\). Matching a \(d\)-dimensional distribution directly is expensive. SIGReg instead projects the \(B\) latent states of a batch onto \(M\) random unit directions \(u_m\) and tests each one-dimensional projection for normality with the Epps–Pulley statistic \(T\), which compares the empirical characteristic function of the projections with that of a standard normal:</p>
+
+  \[ \begin{gathered} \mathcal{L}_{\mathrm{SIGReg}} = \frac{1}{M} \sum_{m=1}^{M} T\Big( \big\{ u_m^{\top} z^{(b)} \big\}_{b=1}^{B} \Big), \\ T\big(\{x_b\}_{b=1}^{B}\big) = B \int_{-\infty}^{\infty} \bigg|\, \frac{1}{B} \sum_{b=1}^{B} e^{\, i s x_b} - e^{-s^2/2} \bigg|^2 e^{-s^2/2} \, ds . \end{gathered} \tag{3} \]
+
+  <p>The statistic is computed separately for each time step of the window and averaged, and the integral is evaluated by numerical quadrature. The training objective is</p>
+
+  \[ \mathcal{L}_{\mathrm{LeWM}} = \mathcal{L}_{\mathrm{pred}} + \lambda\, \mathcal{L}_{\mathrm{SIGReg}} . \tag{4} \]
+
+  <p>We use LeWM's settings \(N = 3\), \(d = 192\), \(M = 1024\) and \(\lambda = 0.09\).</p>
+
+  <h3 id="prelim-planning">2.4 Planning in latent space</h3>
+
+  <p>Let \(z_t = f_\theta(o_t)\) be the latent state of the current frame and \(z_g = f_\theta(o_g)\) that of the goal image. A candidate plan is a sequence of \(H\) action blocks \(a_{t:t+H-1}\). Its predicted outcome is obtained by applying the predictor to its own predictions, starting from \(\hat z_t = z_t\), and its cost is the squared latent distance to the goal at the end of the horizon:</p>
+
+  \[ C_{\mathrm{goal}}\big(a_{t:t+H-1}\big) = \big\lVert\, \hat z_{t+H} - z_g \big\rVert_2^2 . \tag{5} \]
+
+  <p>The cost is minimised with the cross-entropy method (CEM). CEM samples \(J\) plans from a diagonal Gaussian, evaluates them, refits the Gaussian to the \(K\) plans of lowest cost, and repeats this for \(I\) iterations. The final mean is the plan. We use \(H = 5\) blocks (25 environment actions), \(J = 300\), \(K = 30\) and \(I = 30\), and the whole plan is executed before the next one is computed. This planner is used for evaluation and, in the goal-conditioned strategies of Section 4, for acting during training.</p>
+
+  <h2 id="method">3. Online Learning From Experience</h2>
 
   <figure class="wide">
-    <a href="assets/setup.png"><img src="assets/setup.png" alt="Left: one frame of the arena with the agent, the T and the marker labelled. Right: start and goal images of one reach case and of four push cases." width="2240" height="950" loading="lazy"></a>
-    <figcaption><strong>Figure 1. The world and the two tests.</strong> Left: what the model sees. Right: a test hands the planner a goal image and scores how close the scene gets to it. In <em>reach</em> only the agent has to move. In <em>push</em> the T has to move as well; every push goal is the last frame of a push that really happened, so it is known to be reachable, and the 120 cases are split evenly by how much of the marker the goal's T covers. That split will matter in <a href="#lives">Section 5</a>.</figcaption>
+    <a href="assets/overview.png"><img src="assets/overview.png" alt="Diagram of a loop: the environment produces frames and actions that enter the experience buffer, batches from the buffer update the world model, the planner uses the model's predictions to choose actions, and the exploration strategy gives the planner its objective." width="2240" height="744" loading="lazy"></a>
+    <figcaption><strong>Figure 2. ExpJEPA.</strong> The agent acts with a planner that uses the current world model, and the world model is updated from the agent's experience. The exploration strategy supplies the planner's objective and is the only component that differs between the compared methods.</figcaption>
   </figure>
 
-  <p><strong>The model.</strong> LeWorldModel (LeWM)<sup><a href="#ref-lewm">1</a></sup> is a joint-embedding predictive architecture:<sup><a href="#ref-jepa">13</a></sup> an encoder turns each frame into one latent vector, and a predictor guesses the next latent from the latents so far and the action. Nothing is reconstructed in pixels. We keep LeWM's projector, predictor, action encoder and loss as they are and replace its trainable encoder with a <strong>frozen DINOv3 ViT-B/16</strong>.<sup><a href="#ref-dinov3">12</a></sup> Freezing the encoder removes a moving part: every run sees through the same eyes, so differences between runs come from the data.</p>
+  <p>ExpJEPA interleaves acting and learning (Figure 2). The agent interacts with the environment in episodes of 200 steps. Every transition is appended to a replay buffer \(\mathcal{D}\) that holds the most recent \(10^6\) steps. After every 128 environment steps, one gradient step on \(\mathcal{L}_{\mathrm{LeWM}}\) is taken on a batch of 128 windows drawn uniformly from \(\mathcal{D}\). Actions are produced by a planner that uses the current model, so the model and the experience shape each other.</p>
 
-  <p><strong>The loop.</strong> A run alternates between acting and learning (Figure 2). It makes one gradient update on a batch of 128 for every 128 steps it takes in the world, for 100,000 updates, and it learns from a replay buffer of its latest million steps. Planning is the cross-entropy method in latent space, as in LeWM: sample action sequences, roll the predictor forward, keep the ones whose predicted latent lands closest to the goal's latent, and repeat.</p>
+  <p>An untrained model cannot support planning, so directed exploration is phased in. Each episode is divided into slots of 25 steps, the length of one plan. At the start of a slot, with probability \(\varepsilon(n)\) the slot is filled with uniformly random actions, and otherwise it is controlled by the exploration strategy. The probability decreases linearly with the number of updates \(n\),</p>
 
-  <figure class="wide">
-    <a href="assets/loop.png"><img src="assets/loop.png" alt="Diagram of the loop: collect episodes, remember the latest million steps, learn the world model, and send the newest weights back to the planner; a separate test box reads saved weights." width="2240" height="780" loading="lazy"></a>
-    <figcaption><strong>Figure 2. One run.</strong> What makes it <em>online</em> is the arrow at the bottom: the planner that collects the next data runs on the weights that the last data just changed. The tests read saved weights every 5,000 updates and never feed anything back.</figcaption>
-  </figure>
+  \[ \varepsilon(n) = 1 - 0.9\, \min\!\big( n / 50{,}000,\; 1 \big), \tag{6} \]
 
-  <p>Early in a run those weights are noise, and a planner on a noise model is just an expensive random number generator. So every collector starts fully random and hands over gradually: time is cut into 25-step slots, and the share of slots given to the planner grows linearly from 0 to 90 % over the first 50,000 updates, then stays there. The last 10 % remain random to the end.</p>
+  <p>so that the strategy controls no slot at the start of training and 90 % of the slots from update 50,000 onwards. Algorithm 1 summarises the procedure.</p>
 
-  <p><strong>The tests.</strong> Every 5,000 updates we freeze the weights and run two tests with LeWM's planner and a fixed set of cases (Figure 1). <em>Reach</em> has 100 cases and 50 actions, and its score is the agent's distance to its target in px (it starts 162 px away on average). <em>Push</em> has 120 cases and 200 actions, and its score is how much of the goal's T is covered by the T at the end, in percent. Doing nothing scores 6.8 %; random actions with no model score 12.0 %. Neither the collectors nor the coding agent ever see a test case or a test result.</p>
-
-  <div class="aside">
-    <div class="label">What is held fixed</div>
-    <p>The model, its size and optimiser, the 100,000 updates and 12.8 million steps, the replay buffer, the planner's settings, the hand-over schedule, the tests, the GPU type, and three seeds (41, 42, 43) per collector. The only thing that differs between runs is the box "Collect" in Figure 2.</p>
+  <div class="algo">
+    <div class="label">Algorithm 1. ExpJEPA</div>
+    <p>Initialise the world model \((\theta, \phi)\), the replay buffer \(\mathcal{D} \leftarrow \emptyset\) and the update count \(n \leftarrow 0\).</p>
+    <p><b>for</b> each episode <b>do</b></p>
+    <p class="l1"><b>for</b> each slot of 25 steps <b>do</b></p>
+    <p class="l2">With probability \(\varepsilon(n)\), execute uniformly random actions.</p>
+    <p class="l2">Otherwise, execute the actions that the planner finds for the exploration objective under the current model.</p>
+    <p class="l2">Append the observed frames and actions to \(\mathcal{D}\).</p>
+    <p class="l2">After every 128 steps, sample a batch from \(\mathcal{D}\), take one gradient step on \(\mathcal{L}_{\mathrm{LeWM}}\) and set \(n \leftarrow n + 1\).</p>
   </div>
 
-  <h2 id="collectors">3. Six ways to choose an action</h2>
+  <h2 id="strategies">4. Exploration Strategies</h2>
 
-  <p>Here are the six collectors, plus the expert that serves as a reference. Each tab shows three episodes from the end of training (the 25th, 50th and 75th percentile of T travel among 12 random episodes of seed 42) and three numbers we will come back to.</p>
+  <p>An exploration strategy is specified by the objective that the planner optimises in the slots it controls. We compare six strategies (Table 1).</p>
 
-  <div class="tabs wide">
-    <input type="radio" name="collector" id="t-random">
-    <input type="radio" name="collector" id="t-randgoal">
-    <input type="radio" name="collector" id="t-realgoal">
-    <input type="radio" name="collector" id="t-agent">
-    <input type="radio" name="collector" id="t-errval" checked>
-    <input type="radio" name="collector" id="t-agent_errval">
-    <input type="radio" name="collector" id="t-expert">
-    <div class="tab-labels">
-      <label for="t-random"><span class="chip c-random"></span>Random actions</label>
-      <label for="t-randgoal"><span class="chip c-randgoal"></span>Random goals</label>
-      <label for="t-realgoal"><span class="chip c-realgoal"></span>Replayed goals</label>
-      <label for="t-agent"><span class="chip c-agent"></span>Agent-written goals</label>
-      <label for="t-errval"><span class="chip c-errval"></span>Curiosity</label>
-      <label for="t-agent_errval"><span class="chip c-agent_errval"></span>Agent goals + curiosity</label>
-      <label for="t-expert"><span class="chip c-expert"></span>Expert (reference)</label>
-    </div>
-    <div class="panels">
-      <section class="panel" id="p-random">
-        <p class="lead"><strong>Random actions.</strong> Uniform noise from the first step to the last. This is the floor: what the model gets when nobody thinks about data.</p>
-        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_random_poster.jpg" width="1008" height="366" aria-label="Three episodes collected with random actions"><source src="assets/clip_random.mp4" type="video/mp4"></video>
-        <div class="facts">
-          <div class="fact"><b>2 %</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>12.7 %</b><span>on the push test</span></div>
-          <div class="fact"><b>16.3 px</b><span>on the reach test (lower is better)</span></div>
-        </div>
-      </section>
-      <section class="panel" id="p-randgoal">
-        <p class="lead"><strong>Random goals.</strong> The planner is handed a goal scene drawn at random (an agent position and a T pose somewhere in the arena, rendered as an image) and tries to make the world look like it for 25 steps. Then it gets a new one. The simplest goal-conditioned explorer: no memory, and no judgement about which goals are feasible.</p>
-        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_randgoal_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward random goals"><source src="assets/clip_randgoal.mp4" type="video/mp4"></video>
-        <div class="facts">
-          <div class="fact"><b>31 %</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>25.9 %</b><span>on the push test</span></div>
-          <div class="fact"><b>20.4 px</b><span>on the reach test (lower is better)</span></div>
-        </div>
-      </section>
-      <section class="panel" id="p-realgoal">
-        <p class="lead"><strong>Replayed goals.</strong> Goals come from the run's own past. Whenever the T moved in the data so far, that push is remembered (read from the run's own frames, by colour). A goal re-enacts one of those pushes from wherever the T is now, choosing among a few drawn at random the one that starts closest to where the agent stands. Every goal is therefore something the agent has already managed once, in the spirit of hindsight relabelling<sup><a href="#ref-her">6</a></sup> and of returning to states you have visited.<sup><a href="#ref-goexplore">7</a></sup></p>
-        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_realgoal_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward replayed goals"><source src="assets/clip_realgoal.mp4" type="video/mp4"></video>
-        <div class="facts">
-          <div class="fact"><b>31 %</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>27.8 %*</b><span>on the push test</span></div>
-          <div class="fact"><b>18.8 px*</b><span>on the reach test (lower is better)</span></div>
-        </div>
-      </section>
-      <section class="panel" id="p-agent">
-        <p class="lead"><strong>Agent-written goals.</strong> A coding agent (Claude Code) writes the function that proposes goals, and may rewrite it every 5,000 updates after studying how the last round went. It is confined to its own folder with no network, and it is given only what the learner is given: frames, the agent's position, actions and the world model's own numbers. No simulator state, no test results. <a href="#agent">Section 6</a> reads its notebook.</p>
-        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_agent_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward goals written by a coding agent"><source src="assets/clip_agent.mp4" type="video/mp4"></video>
-        <div class="facts">
-          <div class="fact"><b>30 %</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>32.0 %</b><span>on the push test</span></div>
-          <div class="fact"><b>17.1 px</b><span>on the reach test (lower is better)</span></div>
-        </div>
-      </section>
-      <section class="panel" id="p-errval">
-        <p class="lead"><strong>Curiosity.</strong> No goals at all. A small critic learns to predict how wrong the world model is about to be (the discounted sum of its future prediction error, which we call the <em>error value</em>), and the planner picks the actions that the critic values most. Go where you are about to be surprised.<sup><a href="#ref-icm">4</a>,<a href="#ref-p2e">5</a></sup></p>
-        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_errval_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward high expected prediction error"><source src="assets/clip_errval.mp4" type="video/mp4"></video>
-        <div class="facts">
-          <div class="fact"><b>78 %</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>37.9 %</b><span>on the push test</span></div>
-          <div class="fact"><b>20.8 px</b><span>on the reach test (lower is better)</span></div>
-        </div>
-      </section>
-      <section class="panel" id="p-agent_errval">
-        <p class="lead"><strong>Agent goals + curiosity.</strong> The coding agent's goals, with the curiosity critic added as a second term in the planner's cost: get to the goal, and prefer the surprising way there.</p>
-        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_agent_errval_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward agent-written goals with a curiosity term"><source src="assets/clip_agent_errval.mp4" type="video/mp4"></video>
-        <div class="facts">
-          <div class="fact"><b>40 %</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>34.3 %</b><span>on the push test</span></div>
-          <div class="fact"><b>17.7 px</b><span>on the reach test (lower is better)</span></div>
-        </div>
-      </section>
-      <section class="panel" id="p-expert">
-        <p class="lead"><strong>Expert demonstrations (offline reference).</strong> Not a collector but a fixed dataset. A scripted expert that reads the simulator's state pushes the T onto the marker 185 times; following DINO-WM's recipe,<sup><a href="#ref-dinowm">2</a></sup> each demonstration is replayed with noise 100 times. That gives 18,685 episodes and 2.6 million steps, a fifth of what an online run collects, about two-thirds of them ending on the marker. Same model, same number of updates, same tests.</p>
-        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_expert_poster.jpg" width="1008" height="366" aria-label="Three episodes of the expert dataset"><source src="assets/clip_expert.mp4" type="video/mp4"></video>
-        <div class="facts">
-          <div class="fact"><b>34 %</b><span>of frames show the T moving</span></div>
-          <div class="fact"><b>50.5 %</b><span>on the push test</span></div>
-          <div class="fact"><b>66.9 px</b><span>on the reach test (lower is better)</span></div>
-        </div>
-      </section>
-    </div>
-  </div>
+  <h3 id="s-random">4.1 Random actions</h3>
 
-  <p>One caveat belongs here. The expert is <em>privileged</em>: it reads the true state of the simulator to decide where to push, which no online collector may do. Its model still trains on frames, positions and actions only, like all the others. We include it as a reference point for what "good data" buys, not as a competitor.</p>
+  <p>Every action is drawn independently, \(a_t \sim \mathcal{U}\big([-1, 1]^2\big)\). This strategy serves as the baseline within online learning.</p>
 
-  <h2 id="data">4. What the collected data looks like</h2>
+  <h3 id="s-curiosity">4.2 Intrinsic motivation</h3>
 
-  <p>Before asking which model plans best, it is worth looking at what each one was fed. We read the agent's and the T's positions back out of every fourth recorded frame, by colour, for every run. Nothing here uses the simulator's state.</p>
+  <p>The intrinsic objective directs the agent to experience that the model cannot yet predict. The intrinsic reward of a transition is the latent prediction error of the current model,</p>
 
-  <figure class="wide framed">
-    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/maps_poster.jpg" width="1280" height="310" aria-label="Seven heat maps of where the T was in the arena, one per collector and one for the expert, changing as training goes on."><source src="assets/maps.mp4" type="video/mp4"></video>
-    <figcaption><strong>Figure 3. Where the T was, as training goes on.</strong> Each map is the arena in 32 × 32 cells; darker means the T's centre was there more often (same scale in every map, + marks the T's place on the marker). All six collectors start out identical, because all of them start out random and the T just sits wherever an episode put it. Then they part ways. The expert's dataset is fixed, so its map does not change.</figcaption>
-  </figure>
+  \[ r_t = \frac{1}{d}\, \big\lVert\, p_\phi(z_{t-2:t},\, a_{t-2:t}) - z_{t+1} \big\rVert_2^2 . \tag{7} \]
 
-  <p>The plainest summary is how often the T moves at all (Figure 4, left). Random actions never get past 2 % of frames. The three collectors that plan toward goals all level off near 31 %, whatever the goals are. Curiosity climbs to 78 %: once its planner is in charge, the agent is pushing the T most of the time, far more than the expert (34 %), who pushes the T home and stops.</p>
+  <p>This reward is known only after the action has been taken. To select actions, we learn a critic \(Q_\psi\) that estimates the discounted sum of future rewards from a context \(c_t = (z_{t-2:t},\, a_{t-2:t-1})\) of observed latent states and executed actions and a candidate action block \(a_t\):</p>
 
-  <figure class="wide">
-    <a href="assets/data.png"><img src="assets/data.png" alt="Two line charts over training: the share of frames in which the T moves, and the median distance of the T from the marker at the end of an episode, one line per collector." width="2240" height="900" loading="lazy"></a>
-    <figcaption><strong>Figure 4. Contact, and where it leads.</strong> Left: the share of frames in which the T moves. Right: how far from the marker the T is when an episode ends (it starts about 320 px away on average). Nobody tells any collector that the marker matters; to them it is paint. The shaded band is the hand-over from random actions to the planner.</figcaption>
-  </figure>
+  \[ Q_\psi(c_t, a_t) \;\approx\; \mathbb{E}\Big[ \sum_{j \ge 0} \gamma^{\,j}\, r_{t+j} \Big]. \tag{8} \]
 
-  <p>The right panel of Figure 4 is the one to remember. The expert's episodes end with the T on the marker, by construction: a median 8 px away. Curiosity, which knows nothing about the marker, drags the T toward the middle of the arena anyway and ends a median 132 px from it. A plausible reason is that the middle is where a T can be pushed longest before a wall gets in the way, though we have not tested that. Random goals do the opposite and shove the T outward (456 px), where Figure 3 shows it piling up along the walls. Replayed goals and the agent's goals leave it about as far out as it started.</p>
+  <p>We call this quantity the <em>error value</em>. Because of the discount, the critic also credits actions for the errors they lead to later, such as approaching the object before pushing it. The critic is a small multilayer perceptron and is trained by temporal-difference learning on the same replay batches as the world model,</p>
 
-  <p>So the three kinds of data cover three different parts of the world: the T on the marker, the T around the centre, and the T anywhere but there. We will see each model do well in exactly its own part.</p>
+  \[ \begin{gathered} \mathcal{L}_{Q} = \mathbb{E}_{\mathcal{D}} \Big[ \big( Q_\psi(c_t, a_t) - y_t \big)^2 \Big], \\ y_t = r_t + \gamma\, Q_{\bar\psi}\Big( c_{t+1},\; \arg\max_{a}\, Q_\psi(c_{t+1}, a) \Big), \end{gathered} \tag{9} \]
 
-  <figure class="wide framed">
-    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/growing_poster.jpg" width="1222" height="752" aria-label="Two rows of four episodes each: curiosity and agent-written goals after 1,000, 20,000, 45,000 and 90,000 updates."><source src="assets/growing.mp4" type="video/mp4"></video>
-    <figcaption><strong>Figure 5. Growing up.</strong> The median episode (again by T travel, among 12 random ones) at four points of one run, for curiosity and for agent-written goals. At 1,000 updates both are noise. By 20,000 curiosity has found the T and drags it around; the goal planner makes shorter, more deliberate pushes. The planner drives about 2 %, 36 %, 81 % and 90 % of the 25-step slots at these four points.</figcaption>
-  </figure>
+  <p>where \(\bar\psi\) is a slowly updated copy of \(\psi\), \(\gamma = 0.9\), and the maximisation over \(a\) is carried out with CEM. The world model receives no gradient from the critic. In a slot controlled by this strategy, the agent executes \(a_t = \arg\max_{a} Q_\psi(c_t, a)\) block by block. In contrast to earlier curiosity-driven agents, no policy network is trained, and the planner maximises the critic directly. We refer to this strategy as <strong>Curiosity</strong>.</p>
 
-  <h2 id="results">5. Results</h2>
+  <h3 id="s-goals">4.3 Goal-conditioned planning</h3>
 
-  <div class="tiles">
-    <div class="tile"><div class="who"><span class="chip c-random"></span>Random actions</div><div class="big">12.7<small> %</small></div><div class="what">push test. No better than random actions without a model (12.0 %).</div></div>
-    <div class="tile"><div class="who"><span class="chip c-errval"></span>Curiosity</div><div class="big">37.9<small> %</small></div><div class="what">the best self-collected data: 67 % of the way from random to expert.</div></div>
-    <div class="tile"><div class="who"><span class="chip c-expert"></span>Expert (offline)</div><div class="big">50.5<small> %</small></div><div class="what">the reference, from a scripted expert that reads the simulator's state.</div></div>
-  </div>
+  <p>In goal-conditioned planning, a goal generator proposes a goal scene at the start of each controlled slot. A goal scene \(g = (x^{\mathrm{agent}}, x^{\mathrm{T}}, \varphi^{\mathrm{T}})\) specifies a position for the agent and a position and an orientation for the object. A renderer draws the scene as a goal image \(o_g\), and the agent executes the plan that minimises \(C_{\mathrm{goal}}\) of Eq. (5) towards it. The planner is the one used at evaluation. The three variants differ only in the goal generator.</p>
 
-  <h3 id="main">Every planner beats noise, and curiosity beats every planner</h3>
+  <p><strong>Random goals.</strong> The generator samples the agent's position and the object's position and orientation uniformly from the range of initial scenes, independently of the current scene.</p>
 
-  <figure class="wide">
-    <a href="assets/curves.png"><img src="assets/curves.png" alt="Two line charts against training updates. Left: push test score, with the expert on top, curiosity best among the online collectors and random actions at the bottom. Right: reach test distance, where all online collectors fall to about 20 px and the expert stays near 67 px." width="2240" height="1000" loading="lazy"></a>
-    <figcaption><strong>Figure 6. The two tests through training.</strong> Left: the push test. The collectors are indistinguishable for the first 10,000 updates, when all of them are still mostly random, and separate as their planners take over. Right: the reach test. Every self-collected model learns to walk the agent to a target within about 20 px. The expert's model does not.</figcaption>
-  </figure>
+  <p><strong>Replayed goals.</strong> The generator reuses outcomes that the agent has already produced, in the spirit of hindsight relabelling.<sup><a href="#ref-her">7</a></sup> Whenever the object moves during a slot, the scenes before and after the slot are stored as a push \((s, s')\). The scenes are estimated from the frames. To propose a goal, the generator draws 16 stored pushes, transports each to the current scene with the rigid transformation that maps the object's pose in \(s\) onto its current pose, and selects the push whose transported starting position of the agent lies closest to the agent. The goal is the transported outcome \(s'\), a displacement of the object that has occurred before.</p>
 
-  <p>On the push test (Figure 6, left) the broad order is the same in every seed: random data at the bottom, the goal-driven collectors in the middle, curiosity and the expert at the top. Random data gives 12.7 %. Planning toward goals of any kind roughly doubles that: 25.9 % for random goals, 27.8 %* for replayed goals, 32.0 % for the coding agent's goals. <strong>Curiosity reaches 37.9 %</strong>, and adding curiosity to the agent's goals lands in between (34.3 %). The expert's model is at 50.5 %. The order of the top two is not unanimous, though: in seed 41, agent goals + curiosity ends at 37.1 % against curiosity's 35.5 %.</p>
+  <p><strong>Agent-written goals.</strong> The generator is a Python function, <code>propose(frame, proprio, info)</code>, written by an LLM coding agent (Claude Code). The coding agent is invoked after 1,000 updates and then every 5,000 updates, 20 sessions in total. In each session it receives statistics of the goals proposed since the last session, derived from the frames (for every goal, the latent distance to the goal image before and after the plan, the remaining distance of the agent to its goal position, and whether the object moved), a sample of recorded episodes, and its own notes from earlier sessions. It may analyse this material, revise the function and update its notes. It has no access to the simulator state or to any evaluation result.</p>
 
-  <p>Two things about this ranking surprised us. The first is how much a <em>dumb</em> goal buys. Random goals are mostly infeasible (the T cannot be teleported across the arena in 25 steps), and yet aiming at them is enough to have the T moving in 31 % of the frames instead of 2 %. The second is that the most engineered collector does not win. The coding agent writes sensible, increasingly refined goals (<a href="#agent">Section 6</a>), and its model is the best of the goal family, but the collector with no notion of a goal at all ends ahead of it.</p>
+  <h3 id="s-mix">4.4 Agent-written goals with curiosity</h3>
 
-  <figure class="wide">
-    <a href="assets/final.png"><img src="assets/final.png" alt="Dot plots of the final scores per seed for each collector: push after 200 actions, push after the first plan, and reach." width="2240" height="780" loading="lazy"></a>
-    <figcaption><strong>Figure 7. Final numbers, seed by seed.</strong> Each dot is one seed. The seeds of one collector sit close together compared with the gaps between collectors. The runs with a coding agent spread the most (28.4 to 34.7 % with its goals alone): every run's agent wrote its own program.</figcaption>
-  </figure>
+  <p>The last strategy combines the two objectives. Goals come from an agent-written generator as above, and the planner minimises</p>
 
-  <div class="table-wrap wide">
+  \[ C_{\mathrm{mix}}\big(a_{t:t+H-1}\big) = \widetilde{C}_{\mathrm{goal}}\big(a_{t:t+H-1}\big) - \beta\, \widetilde{Q}_\psi(c_t, a_t), \tag{10} \]
+
+  <p>where the tilde denotes standardisation to zero mean and unit variance over the candidate plans of a CEM iteration, and the weight \(\beta \in [0.05, 1]\) is set for each goal by the agent's program. The critic is trained as in Section 4.2.</p>
+
+  <div class="table-wrap">
     <table class="results">
       <thead>
-        <tr><th>How the data is collected</th><th>Seeds</th><th>Push, after 25 actions (%)</th><th>Push, after 200 actions (%)</th><th>Reach (px, lower is better)</th><th>T moving (% of frames)</th><th>Action use</th><th>Agent read-out (R²)</th><th>T read-out (R²)</th></tr>
+        <tr><th>Strategy</th><th class="text">Planner objective</th><th class="text">Source of goals</th></tr>
       </thead>
       <tbody>
-      <tr class=ref><td><span class="chip c-expert"></span>Expert demonstrations (offline)</td><td>3</td><td>60.9</td><td>50.5</td><td>66.9</td><td>34</td><td>0.13</td><td>0.78</td><td>0.92</td></tr>
-      <tr><td><span class="chip c-errval"></span>Curiosity</td><td>3</td><td>48.1</td><td class="best">37.9</td><td>20.8</td><td>78</td><td>0.86</td><td>0.89</td><td>0.95</td></tr>
-      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td>3</td><td class="best">49.3</td><td>34.3</td><td>17.7</td><td>40</td><td>0.89</td><td>0.91</td><td>0.96</td></tr>
-      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td>3</td><td>49.1</td><td>32.0</td><td>17.1</td><td>30</td><td>0.88</td><td>0.90</td><td>0.96</td></tr>
-      <tr><td><span class="chip c-realgoal"></span>Replayed goals*</td><td>2</td><td>44.0</td><td>27.8</td><td>18.8</td><td>31</td><td>0.87</td><td>0.91</td><td>0.96</td></tr>
-      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td>3</td><td>41.7</td><td>25.9</td><td>20.4</td><td>31</td><td>0.89</td><td>0.92</td><td>0.96</td></tr>
-      <tr><td><span class="chip c-random"></span>Random actions</td><td>3</td><td>25.1</td><td>12.7</td><td class="best">16.3</td><td>2</td><td>0.89</td><td>0.93</td><td>0.92</td></tr>
+        <tr><td><span class="chip c-random"></span>Random actions</td><td class="text">none</td><td class="text">–</td></tr>
+        <tr><td><span class="chip c-errval"></span>Curiosity</td><td class="text">maximise \(Q_\psi\), Eq. (8)</td><td class="text">–</td></tr>
+        <tr><td><span class="chip c-randgoal"></span>Random goals</td><td class="text">minimise \(C_{\mathrm{goal}}\), Eq. (5)</td><td class="text">uniform over scenes</td></tr>
+        <tr><td><span class="chip c-realgoal"></span>Replayed goals</td><td class="text">minimise \(C_{\mathrm{goal}}\), Eq. (5)</td><td class="text">the agent's past pushes</td></tr>
+        <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td class="text">minimise \(C_{\mathrm{goal}}\), Eq. (5)</td><td class="text">program written by a coding agent</td></tr>
+        <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td class="text">minimise \(C_{\mathrm{mix}}\), Eq. (10)</td><td class="text">program written by a coding agent</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="table-note">Table 1. Means over the finished seeds of the last three tests (updates 90,000 to 100,000); read-outs at update 100,000; "T moving" over the last 10,000 updates of collection. Bold: best among the self-collected runs. * fewer than three seeds so far.</p>
+  <p class="table-note"><strong>Table 1.</strong> The six exploration strategies.</p>
 
-  <h3 id="steer">The expert's model pushes best and steers worst</h3>
-
-  <p>Now look at the right panel of Figure 6 again. On the reach test, where only the agent has to move, all six self-collected models end between 16.3 and 20.8 px from the target. The expert's model ends 66.9 px away. It is the best pusher and by far the worst walker.</p>
+  <h2 id="setup">5. Experimental Setup</h2>
 
   <figure class="wide">
-    <a href="assets/readouts.png"><img src="assets/readouts.png" alt="Three line charts over training: action use, a linear read-out of the agent's position, and a linear read-out of the T's pose, one line per collector." width="2240" height="860" loading="lazy"></a>
-    <figcaption><strong>Figure 8. What the latents hold.</strong> Left: <em>action use</em> asks whether the model's 25-step prediction gets worse when it is given another episode's actions instead of the true ones (0: it makes no difference, 1: the prediction depends fully on the actions). Middle and right: how well a linear map reads the agent's position and the T's pose from the latent.</figcaption>
+    <a href="assets/setup.png"><img src="assets/setup.png" alt="Left: a frame of the arena with the agent, the T block and the marker labelled. Right: start and goal images of one reach case and four push cases." width="2240" height="820" loading="lazy"></a>
+    <figcaption><strong>Figure 3. Environment and evaluation.</strong> Left: an observation. Right: start and goal images of one Reach case and four Push cases, cropped around the objects. The four Push cases come from the four groups of goals, in which the goal T covers none, less than half, more than half, or all of the marker.</figcaption>
   </figure>
 
-  <p>Figure 8 suggests why. For every self-collected model, swapping in the wrong actions ruins the prediction (action use 0.86 to 0.89). For the expert's model it barely matters: 0.13. Its latents also say less about where the agent is (R² 0.78, against 0.89 or more). Our reading is that in demonstrations the action is redundant. The expert always heads for the T and then for the marker, so the next frame can be guessed from the current one, and a model that can guess without the action has no reason to learn what the action does. The demonstrations also contain almost no plain walking to arbitrary places, which is all the reach test asks for. <strong>The demonstrations show the model where things end up, not what its own hands can do.</strong> A model raised on its own experience, even on pure noise, has no such shortcut, because noise is the one kind of data in which the action is never predictable.</p>
+  <p><strong>Environment.</strong> We use Push-T,<sup><a href="#ref-dp">10</a></sup> in which a circular agent pushes a T-shaped block, with rigid-body dynamics simulated in MuJoCo 4<sup><a href="#ref-mujoco">11</a></sup> (version 4.0.1). The arena is bounded by walls and measures 1024 px per side, twice the side of the original task, so that contact with the block is rare under random actions. Observations are 512 × 512 RGB images. An action sets a target displacement of the agent of up to 100 px per axis. Episodes last 200 steps and start from random scenes. A green T-shaped marker is painted at the centre of the arena and has no physical effect (Figure 3).</p>
 
-  <p>This is a hypothesis that fits three measurements, not something we have isolated. But it changes how we read the left panel: the expert's lead on the push test comes from a model that is, in a real sense, worse at control.</p>
+  <p><strong>Model and training.</strong> The world model is LeWM with a DINOv3 ViT-B/16 encoder<sup><a href="#ref-dinov3">12</a></sup> that is kept frozen. The encoder \(f_\theta\) thus consists of the frozen backbone, whose class token summarises the image, followed by a trainable projection to the latent state. The predictor, the action encoder and the loss of Eq. (4) are those of LeWM. Each run consists of 100,000 updates with batch size 128, which corresponds to 12.8 million environment steps.</p>
 
-  <h3 id="stay">Everyone arrives; few stay</h3>
+  <p><strong>Evaluation.</strong> Every 5,000 updates the current model is evaluated with the planner of Section 2.4 on two fixed sets of cases (Figure 3). In <em>Reach</em> (100 cases), the goal image differs from the start only in the position of the agent, and the agent has 50 actions. The metric is the remaining distance between the agent and its goal position, which is 162 px before acting. In <em>Push</em> (120 cases), the goal image shows the T in a new pose that resulted from an actual push, so every goal is attainable, and the agent has 200 actions. The metric is the <strong>goal coverage</strong>, the percentage of the goal T's area that the T covers at the end of the episode. Without any movement the goal coverage is 6.8 %. The Push cases are divided equally into four groups by how much of the marker the goal T covers. We report the average of the last three evaluations of a run, and all results are averaged over three runs with different random seeds.</p>
 
-  <p>The push test lets the planner act for 200 steps, a new 25-step plan every time the last one is used up. Nothing tells it when to stop. What happens along the way?</p>
+  <p><strong>Reference.</strong> To put the numbers in context, we also train the same model <em>offline</em> on expert demonstrations, following the data recipe of DINO-WM:<sup><a href="#ref-dinowm">2</a></sup> 18,685 episodes derived from a scripted expert that has access to the simulator state and pushes the T towards the marker. This model does not learn from its own experience and is not one of the compared methods. It appears in tables and figures only as a reference for what a curated dataset achieves with the same model and number of updates.</p>
+
+  <h2 id="results">6. Results</h2>
+
+  <h3 id="r-main">6.1 Main results</h3>
+
+  <div class="table-wrap">
+    <table class="results">
+      <thead>
+        <tr><th>Method</th><th class="text">Planner objective during training</th><th>Push: goal coverage (%) ↑</th><th>Reach: distance (px) ↓</th></tr>
+      </thead>
+      <tbody>
+      <tr class="group"><td colspan="4">Online learning from experience</td></tr>
+      <tr><td><span class="chip c-random"></span>Random actions</td><td class="text">none</td><td>12.7 <span class="sd">± 1.1</span></td><td class="best">16.3 <span class="sd">± 0.8</span></td></tr>
+      <tr><td><span class="chip c-errval"></span>Curiosity</td><td class="text">error value</td><td class="best">37.9 <span class="sd">± 2.1</span></td><td>20.8 <span class="sd">± 1.0</span></td></tr>
+      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td class="text">goal image</td><td>25.9 <span class="sd">± 1.4</span></td><td>20.4 <span class="sd">± 1.2</span></td></tr>
+      <tr><td><span class="chip c-realgoal"></span>Replayed goals<sup>†</sup></td><td class="text">goal image</td><td>27.8 <span class="sd">± 0.4</span></td><td>18.8 <span class="sd">± 0.0</span></td></tr>
+      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td class="text">goal image</td><td>32.0 <span class="sd">± 3.2</span></td><td>17.1 <span class="sd">± 1.2</span></td></tr>
+      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td class="text">goal image + error value</td><td>34.3 <span class="sd">± 2.8</span></td><td>17.7 <span class="sd">± 1.0</span></td></tr>
+      <tr class="group"><td colspan="4">Reference, not learned from own experience</td></tr>
+      <tr class="ref"><td>Offline training on expert demonstrations</td><td class="text">–</td><td>50.5 <span class="sd">± 0.7</span></td><td>66.9 <span class="sd">± 3.5</span></td></tr>
+      <tr class="ref"><td>No movement</td><td class="text">–</td><td>6.8</td><td>162</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note"><strong>Table 2. Main results.</strong> Mean ± standard deviation over three runs. Bold marks the best online method. <sup>†</sup>Two runs.</p>
 
   <figure class="wide">
-    <a href="assets/rollout.png"><img src="assets/rollout.png" alt="Two line charts against the number of actions taken in the push test: overlap with the goal's T, which peaks after the first plan and then steps down at every new plan, and the T's distance to its goal pose, which steps up." width="2240" height="960" loading="lazy"></a>
-    <figcaption><strong>Figure 9. Inside the push test.</strong> Every model does its best work in the first plan. Each later plan (the grid lines) knocks the T a little further from the goal. The dotted grey curve at the bottom is random actions with no model.</figcaption>
+    <a href="assets/curves.png"><img src="assets/curves.png" alt="Two line charts against training updates. Left: goal coverage on Push, where curiosity is the best online method and random actions the worst. Right: remaining distance on Reach, where all online methods fall to about 20 px." width="2240" height="900" loading="lazy"></a>
+    <figcaption><strong>Figure 4. Evaluation during training.</strong> Lines show the mean over runs and bands the range across runs. The grey dashed line is the offline expert reference.</figcaption>
   </figure>
 
-  <p>After the first plan the three best self-collected models are within about a point of each other: 49.1 % for the agent's goals, 49.3 % with curiosity added, 48.1 % for curiosity. The whole difference in the final score is made afterwards. Over the next 175 actions the agent's-goals model gives back 17.1 points and the random-goals model 15.9; the curiosity model gives back 10.1, about the same as the expert's (10.5).</p>
+  <p>Table 2 and Figure 4 give the main comparison. With random actions the model reaches a goal coverage of 12.7 %, which is no better than executing random actions at test time without a model (12.0 %). All directed strategies at least double this number. Curiosity is the best online method with 37.9 %, followed by agent goals with curiosity (34.3 %) and agent-written goals (32.0 %). The margins between these three are comparable to the variation across runs. Replayed goals (27.8 %) and random goals (25.9 %) follow. Curiosity leads at every evaluation from 35,000 updates onwards, and from 65,000 updates the two strategies with agent-written goals stay ahead of replayed and random goals.</p>
 
-  <p>So <strong>curiosity's advantage is not that it pushes the T to the goal better. It is that it does less damage once the T is there.</strong> A planner with a perfect model would stand still once the scene matched the goal. Ours keep planning, and whenever the model is slightly wrong about what a small move near the T will do, the T gets bumped. One reading is that this is where curiosity's data pays off: it spends most of its time touching the T, so its model has seen very many examples of exactly these small contacts. The model trained on random data shows the opposite extreme. Its first plan roughly halves the T's distance to the goal, and every plan after that pushes the T <em>away</em> again, until it ends farther from the goal than it started.</p>
+  <p>All online methods solve Reach, with a remaining distance of 16.3 to 20.8 px. The offline expert reference attains the highest goal coverage on Push (50.5 %) and the largest remaining distance on Reach (66.9 px). Curiosity closes 67 % of the gap in goal coverage between random actions and this reference without access to demonstrations or simulator state.</p>
 
-  <h3 id="lives">A model is good where its data lives</h3>
+  <h3 id="r-experience">6.2 Experience under each strategy</h3>
 
-  <p>The push cases come in four groups of 30, by how much of the marker the goal's T covers (Figure 1). The marker is only paint, and nothing in the score mentions it. Splitting the score by group should therefore show four similar numbers.</p>
+  <p>The methods differ only in exploration, so differences between the models must originate in their experience. We characterise the experience by where the T is while it is in motion, estimated from the recorded frames (Figure 5).</p>
+
+  <figure class="wide">
+    <a href="assets/maps.png"><img src="assets/maps.png" alt="Seven heat maps of the arena. Random actions: almost empty. Random goals: the T moves mostly along the walls. Replayed goals, agent goals, agent goals with curiosity: even over the arena. Curiosity: concentrated at the centre. Offline expert: concentrated at the marker." width="2240" height="484" loading="lazy"></a>
+    <figcaption><strong>Figure 5. Where the T is while it is in motion.</strong> Each map shows the arena in 32 × 32 cells over the last 10,000 updates. Colour gives the density of frames in which the T moves, relative to a uniform spread of all frames. The percentage is the share of frames in which the T moves, and the cross marks the centre of the marker. The map on the right is the fixed dataset of the offline expert reference.</figcaption>
+  </figure>
+
+  <p>With random actions the T moves in 2 % of the frames, and in 89 % of the episodes it ends within 50 px of where it started. The model therefore observes almost no object interaction. The goal-conditioned strategies raise the share to about 30 %. Random goals drive the T towards the walls. Their goal poses usually lie far away (Section 6.3), and a push in that direction tends to end at a wall. Replayed and agent-written goals distribute the interaction evenly over the arena. Curiosity keeps the T in motion in 78 % of the frames and concentrates the interaction at the centre of the arena: the T is within 200 px of the marker in 59 % of its frames, against 12 to 21 % for the goal-conditioned strategies.</p>
+
+  <figure class="wide framed">
+    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/maps_poster.jpg" width="1280" height="316" aria-label="Animation of the six maps of Figure 5 over the course of training. All maps start nearly empty and diverge as training proceeds."><source src="assets/maps.mp4" type="video/mp4"></video>
+    <figcaption><strong>Figure 6. The maps of Figure 5 over the course of training.</strong> All strategies start from random actions and diverge as the strategy takes control of more slots.</figcaption>
+  </figure>
+
+  <figure class="wide framed">
+    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/growing_poster.jpg" width="1222" height="752" aria-label="Example episodes of curiosity and of agent-written goals after 1,000, 20,000, 45,000 and 90,000 updates. Object interaction increases with training."><source src="assets/growing.mp4" type="video/mp4"></video>
+    <figcaption><strong>Figure 7. Example episodes at four stages of training,</strong> for Curiosity and for agent-written goals.</figcaption>
+  </figure>
+
+  <h3 id="r-goals">6.3 Goal distributions</h3>
+
+  <p>The three goal-conditioned strategies differ only in the distribution of goals. Figure 8 shows these distributions relative to the pose of the T at the moment a goal is proposed, and Table 3 relates what a goal asks for to what happens during the plan.</p>
+
+  <figure class="wide">
+    <a href="assets/goals.png"><img src="assets/goals.png" alt="Three panels with the current T at the centre and goal T poses drawn as outlines. Random goals: outlines scattered over the whole panel. Replayed goals: outlines clustered around the current T with varied rotations. Agent goals: outlines clustered tightly around the current T." width="2240" height="796" loading="lazy"></a>
+    <figcaption><strong>Figure 8. Goal distributions.</strong> The grey T at the centre is the current pose of the T. Each outline is the pose of the T in one proposed goal, drawn relative to the current pose, and each dot is the position of the agent in that goal. Each panel shows 90 goals from the last 10,000 updates.</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table class="results">
+      <thead>
+        <tr><th>Goal generator</th><th>Requested T displacement (px)</th><th>Requested T rotation (°)</th><th>Achieved T displacement (px)</th><th>T ends closer to its goal pose (%)</th><th>Latent distance remaining (%)</th></tr>
+      </thead>
+      <tbody>
+      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td>464</td><td>92</td><td>27</td><td>24</td><td>87</td></tr>
+      <tr><td><span class="chip c-realgoal"></span>Replayed goals</td><td>47</td><td>20</td><td>28</td><td>62</td><td>16</td></tr>
+      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td>30</td><td>8</td><td>13</td><td>62</td><td>16</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note"><strong>Table 3. Goals and their outcomes</strong> over the last 10,000 updates. Displacements, rotations and the remaining latent distance (after the plan, relative to before) are medians over goals.</p>
+
+  <p>Random goals ask the T to move by 464 px and to rotate by 92° within a single plan of 25 actions. The T ends closer to its goal pose in 24 % of the goals, and the latent distance to the goal image decreases by only 13 %. Such goals act as a direction in which to push and are not reached. Replayed goals ask for 47 px and 20°, and the latent distance decreases by 84 %. Agent-written goals are similarly reachable but more structured. They ask for smaller displacements and rotations (30 px and 8°), and 31 % of them leave the T in place and reposition the agent for the next contact (Section 6.5).</p>
+
+  <p>On Push (Table 2), random goals are the weakest of the three strategies and agent-written goals the strongest. Reachable goals yield experience in which the planner succeeds in bringing the object to a target pose, which is the behaviour that the evaluation measures. The gain of replayed over random goals is small, however. Replayed goals reproduce the statistics of the agent's past pushes, whereas the agent-written generator shapes them, and the larger gain comes with the latter.</p>
+
+  <h3 id="r-analysis">6.4 Analysis of the Push evaluation</h3>
+
+  <figure class="wide">
+    <a href="assets/analysis.png"><img src="assets/analysis.png" alt="Left: goal coverage by group of goals. The goal-conditioned methods fall from above 36 % to below 16 % as the goal T moves onto the marker, curiosity stays near 38 %, and the offline expert rises from 33 % to 65 %. Right: goal coverage over the 200 actions of an episode, which peaks after 25 actions for every method and then decreases." width="2240" height="880" loading="lazy"></a>
+    <figcaption><strong>Figure 9. Goal coverage on Push,</strong> (a) by the share of the goal T that lies on the marker and (b) over the 200 actions of a test episode. The grey dashed line is the offline expert reference.</figcaption>
+  </figure>
+
+  <p><strong>Performance depends on where the goal lies.</strong> Figure 9a splits the Push cases by the position of the goal T relative to the marker. The goal-conditioned strategies perform best when the goal T lies away from the marker (36.0 to 47.9 %) and worst when it lies on the marker (9.7 to 15.2 %). Curiosity is nearly uniform across the groups (35.8 to 39.7 %). This agrees with Figure 5: Curiosity concentrates its interaction at the centre of the arena, where the marker is. The offline expert reference shows the opposite profile. Its goal coverage is 64.6 % for goals on the marker, where its demonstrations end, and 33.3 % for goals away from it, which is below every directed online strategy.</p>
+
+  <p><strong>Goal coverage peaks after the first plan.</strong> Figure 9b shows the goal coverage during a test episode. For every model it is highest after the first plan (41.7 to 49.3 % for the directed online strategies) and decreases with each further plan, by 10.1 to 17.1 points until the end of the episode. The planner has no termination criterion and continues to plan from states that are already close to the goal. The loss is smallest for Curiosity (10.1 points) and largest for agent-written goals (17.1 points). Since it affects all models, including the offline reference, we attribute it to the accuracy of planning near the goal and not to a particular exploration strategy.</p>
+
+  <h3 id="r-agent">6.5 Evolution of the agent-written goal generator</h3>
 
   <figure>
-    <a href="assets/groups.png"><img src="assets/groups.png" alt="Line chart of the push score for four groups of test cases, from goals with the T off the marker to goals with the T on the marker. The expert rises, curiosity stays flat and the goal-driven collectors fall." width="1600" height="940" loading="lazy"></a>
-    <figcaption><strong>Figure 10. One test, four kinds of goal.</strong> The same final score as in Figure 7, split by where the goal image puts the T.</figcaption>
+    <a href="assets/agent.png"><img src="assets/agent.png" alt="Top: the share of goals during which the T moved rises from 34 % to 80 % over twenty sessions. Bottom: heat map of the share of goals of eight types over training, with new types appearing over time." width="1720" height="950" loading="lazy"></a>
+    <figcaption><strong>Figure 10. The goal generator of one run over its 20 sessions.</strong> Top: share of goals during which the T moved. Bottom: composition of the proposed goals by type, in the order in which the types first appear.</figcaption>
   </figure>
 
-  <p>It does not. The goal-driven models score 36.0 to 47.9 % when the goal's T is off the marker, and collapse to 9.7 to 15.2 % when it sits on it. The expert's model does the reverse: 33.3 % off the marker, 64.6 % on it. On goals away from the marker it is not the best model: every collector that plans beats it. Curiosity is nearly flat, 39.7 and 35.8 %.</p>
-
-  <figure class="wide">
-    <a href="assets/maps.png"><img src="assets/maps.png" alt="Two rows of heat maps of the arena, one column per collector and one for the expert: where the agent was and where the T was during the last 10,000 updates." width="2240" height="790" loading="lazy"></a>
-    <figcaption><strong>Figure 11. Where the agent and the T were, at the end of training.</strong> The last frame of Figure 3, with the agent's map above it. The expert's T lives on the marker. Curiosity's T is concentrated around the centre. The goal-driven collectors' T is spread evenly over the arena, and pushed out to the walls by random goals.</figcaption>
-  </figure>
-
-  <p>Put Figure 10 next to Figure 11 and the pattern reads off directly. Each model plans well toward scenes that resemble its training data. A T lying on the marker hides most of the marker. The T ends an episode within 50 px of the marker in 78 % of the expert's episodes, in 10 % of curiosity's, and in at most 2 % of any goal-driven collector's. The first model has seen that picture constantly, the second fairly often, the others almost never. We did not design the test to find this. It is a reminder that a single test score for a world model is always also a statement about how the test's goals are distributed.</p>
-
-  <h2 id="agent">6. Reading the coding agent's notebook</h2>
-
-  <p>The coding agent is the only collector that leaves a written record of its reasoning, and the record is worth reading. Its job is one function, <code>propose(frame, proprio, info)</code>, which returns a goal scene: where the agent should be and where the T should be. Twenty times during a run it gets a report on the last 5,000 updates of collection (what it asked for, what happened, a sample of episodes), may run its own analysis scripts, edits its code, and writes notes for its next session, which starts with no memory other than those notes. Its brief ends with what it is not given: the simulator's state and any result of evaluating the world model, because "your design must not be tuned on the tests".</p>
-
-  <figure class="wide">
-    <a href="assets/agent.png"><img src="assets/agent.png" alt="Top: the share of goals during which the T moved rises from 34 % to 80 % over twenty rounds. Bottom: a table of the share of goals of eight kinds per round, showing new kinds appearing over time." width="2240" height="1120" loading="lazy"></a>
-    <figcaption><strong>Figure 12. Twenty rounds of one coding agent (seed 42).</strong> Bottom: the kinds of goal its code proposed, in the order it invented them. Top: the share of goals during which the T moved at all.</figcaption>
-  </figure>
-
-  <p>What it did, in its own words (seed 42; <code>v</code> numbers are versions of its code):</p>
+  <p>Figure 10 follows the goal generator that the coding agent wrote in one run. Its first version proposes four types of goals: moving the agent, touching the T, pushing it and turning it. Later sessions add goals that continue a push in the same direction, goals that repeat the previous target pose of the T in order to correct the remaining error, and small combined pushes and turns. The share of goals during which the T moves rises from 34 % to 80 %. The agent's notes document the reasoning behind these revisions:</p>
 
   <div class="notebook">
-    <div class="entry"><div class="when"><b>Session 1</b> · update 1,000 · v1</div>
+    <div class="entry"><div class="when"><b>Session 1</b> · update 1,000</div>
       <blockquote>Why: random data almost never contains contact; the world model must learn pushing/turning for planning to T poses. Subgoals that put the agent at the T's far side make it travel to / through the T, so even a crude model produces contacts.</blockquote></div>
-    <div class="entry"><div class="when"><b>Round 3</b> · updates 10,000 to 15,000</div>
-      <blockquote>IMPORTANT reading of `reached`: latent distance is dominated by the AGENT position. […] the planner gets the agent there but does not yet push the T to the target</blockquote></div>
-    <div class="entry"><div class="when"><b>Round 5</b> · updates 20,000 to 25,000</div>
-      <blockquote>FAR GOT WORSE, bimodally […] travel &lt;=~600 units is reached (err 20-100); &gt;~620 mostly fails and the agent runs into a CORNER ((22,1001), (1001,22)) and stays stuck for several slots</blockquote></div>
-    <div class="entry"><div class="when"><b>Session 7</b> · update 30,000 · v7</div>
+    <div class="entry"><div class="when"><b>Session 7</b> · update 30,000</div>
       <blockquote>"fix_n": near, after push/turn/pushon (40%) or fix (25%): same T target as previous subgoal, agent at the contact correcting the remaining error […] Why: closed-loop correction to a fixed T pose is what planning to a T pose needs, and it gives contact data with deliberate counter-rotation.</blockquote></div>
-    <div class="entry"><div class="when"><b>Session 12</b> · update 55,000 · v12</div>
-      <blockquote>Why: fix plateaued and corrects mostly angle; eval asks for precise T poses, so fresh small combined translation+rotation targets are the missing practice (fix only sees leftovers of pushes).</blockquote></div>
-    <div class="entry"><div class="when"><b>Session 17</b> · update 80,000</div>
-      <blockquote>NO CHANGE […] Why: every label is flat or improving, nudge_m passed its test, pred error still falling. With 4 sessions left, changing the data mix risks more than it can gain; stability is the plan.</blockquote></div>
-    <div class="entry"><div class="when"><b>Session 20</b> · update 95,000 · the last</div>
-      <blockquote>If this ever continues: the remaining gaps are pushes adding unwanted rotation, fix_n stuck at a plateau (~.08), and far contact.</blockquote></div>
   </div>
 
-  <p>Three things stand out. <strong>First, it behaves like a careful experimenter.</strong> It forms a hypothesis, changes one thing, writes down what to check next time, and checks it. It discovers on its own that the planner cannot make trips longer than about 560 units in one plan and that the agent gets stuck in corners, and it fixes both in version 6 by splitting long trips and adding an "unstick" goal. By its own count, the share of episodes in which the T never moves falls from 78 % under random actions to about 2 %.</p>
+  <p>The programs written in the three runs differ in detail and share two elements, the splitting of long movements of the agent into intermediate goals and the chaining of consecutive pushes. In two of the three runs, the program also directs a part of its pushes at the marker, although the coding agent was told only that the marker has no physical effect. Agent-written goals can thus introduce prior knowledge that neither random nor replayed goals contain. Combining them with the intrinsic objective raises the share of frames in which the T moves from 30 to 40 % and the goal coverage from 32.0 to 34.3 %.</p>
 
-  <p><strong>Second, it diagnoses the right problem and cannot solve it from where it stands.</strong> From round 3 on, its notes keep returning to the same residue: the planner brings the agent to the right place, but the T's final pose is off, mostly in rotation. Its answers ("fix", then "nudge") are goals that practise exactly the small corrections which Figure 9 says matter most. They help: its model is the best of the goal family and matches curiosity after the first plan. But its last note lists the same gaps as still open. A goal can ask the planner for a fine correction; whether the data that results contains one depends on a model that cannot make it yet.</p>
+  <h2 id="related">7. Related Work</h2>
 
-  <p><strong>Third, three agents wrote three different programs, with a shared core.</strong> All three found out on their own that long trips fail and split them into waypoints, and all three invented some way of chaining one push into the next. Beyond that they diverge. Seed 42's agent built the corrections above. The agents of seeds 41 and 43 were told only that the green marker is paint with no physical effect; each guessed that it matters anyway ("Likely the test-time target", wrote one) and aimed part of its pushes at it. All three raise contact to a similar level (the T moves during 75 to 80 % of their goals by the end), yet their models' scores differ by more than any other collector's seeds do. Writing the goal generator is itself a noisy step.</p>
+  <p><strong>Latent world models for planning.</strong> DINO-WM<sup><a href="#ref-dinowm">2</a></sup> predicts in the feature space of a frozen pretrained encoder, and LeWM<sup><a href="#ref-lewm">3</a></sup> trains the encoder end to end with a Gaussian regulariser. Both are trained offline on fixed datasets. ExpJEPA keeps the model and the planner of LeWM and replaces the fixed dataset with the agent's own experience.</p>
 
-  <p>Why does curiosity still come out ahead? We do not know, and we would rather say so than guess confidently. Figure 4 offers one candidate: contact. Goals come with pauses; each goal has an approach, and a goal that is reached leaves nothing to do. Curiosity has no approach phase and no notion of done. In the last 10,000 updates the T is moving in 78 % of curiosity's frames and in 30 % of the agent's. If what the world model lacks is experience of contact, curiosity simply delivers more of it per step.</p>
+  <p><strong>Intrinsic motivation.</strong> Rewarding an agent for the prediction error of its own model goes back to Schmidhuber.<sup><a href="#ref-schmidhuber">4</a></sup> Pathak et al.<sup><a href="#ref-icm">5</a></sup> compute the error in a learned feature space and train a policy on it, and Plan2Explore<sup><a href="#ref-p2e">6</a></sup> trains an exploration policy inside a world model on the disagreement of an ensemble. Our error value follows the original formulation, a value function of future prediction error, with the error measured in the latent space of a JEPA and the value maximised by a planner in place of a policy.</p>
 
-  <h2 id="takeaways">7. Takeaways</h2>
+  <p><strong>Goal-conditioned exploration.</strong> Hindsight experience replay<sup><a href="#ref-her">7</a></sup> relabels achieved outcomes as goals, Go-Explore<sup><a href="#ref-goexplore">8</a></sup> returns to promising states before exploring further, and LEXA<sup><a href="#ref-lexa">9</a></sup> trains an explorer and a goal-reaching policy inside a world model. In ExpJEPA a goal is an image that the latent planner pursues, so the goal distribution is the only design choice.</p>
 
-  <ol class="takeaways">
-    <li><strong>How the data is collected matters more than anything else we varied.</strong> Same model, same budget, same tests: 12.7 % with random actions, 37.9 % with curiosity. Random data leaves the model no better at pushing than acting without a model.</li>
-    <li><strong>An old idea holds up.</strong> Planning toward the model's own expected prediction error, with no goals, no reward and no policy, closes about two-thirds of the gap between random data and expert demonstrations.</li>
-    <li><strong>Any goal is much better than no goal, and a better goal is somewhat better.</strong> Random goals double the push score; goals from the run's own past and goals written by a coding agent add a few points each.</li>
-    <li><strong>Demonstrations are not a free lunch.</strong> The expert's model wins the push test, but it ignores its actions, cannot reach, and is beaten on goals away from where the demonstrations end. Self-collected data produces models that know what their actions do.</li>
-    <li><strong>Getting there is solved earlier than staying there.</strong> All good models reach their best after one plan and lose ground while they keep acting. Most of the differences between collectors are differences in how much they lose.</li>
-    <li><strong>A test score is also a statement about the test's goals.</strong> Split by where the goal lies, the ranking of the collectors changes. Our test happened to be built in four equal groups, which is the only reason we saw it; we would now build every such test that way on purpose.</li>
-  </ol>
-
-  <h2 id="limits">8. What this does not show</h2>
+  <p><strong>Foundation models for exploration.</strong> The closest related work is SENSEI.<sup><a href="#ref-sensei">13</a></sup> SENSEI asks a vision-language model to compare pairs of images from an initial exploration dataset by how interesting they are, distils these judgements into a reward function, lets a recurrent state-space world model predict this reward, and trains an exploration policy by model-based reinforcement learning to maximise the semantic reward together with the model's uncertainty. Our use of a foundation model differs in four respects.</p>
 
   <ul>
-    <li><strong>One world.</strong> Everything here is PushT in one arena size. In a world with more objects or with dead ends, curiosity could spend its time very differently, and a goal generator could matter more.</li>
-    <li><strong>Few seeds, and one run still training.</strong> Most collectors have three seeds; replayed goals has fewer so far. Differences of a point or two between neighbouring collectors should not be trusted.</li>
-    <li><strong>A frozen encoder.</strong> DINOv3 never changes, so nothing here says how collection interacts with learning the representation itself.</li>
-    <li><strong>One planner, one budget.</strong> The tests and the goal-driven collectors share one planner and its settings. A planner that knew when to stop would shrink the losses in Figure 9 and could reorder the collectors.</li>
-    <li><strong>The explanations are readings, not experiments.</strong> We measured that the expert's model ignores actions, that curiosity collects the most contact, and that each model is best on goals resembling its data. We did not intervene on any of these, so the "why" in this post is our best account, not a result.</li>
-    <li><strong>The expert is one script.</strong> A different expert, or demonstrations mixed with self-collected data, could look quite different; mixing is the obvious next experiment.</li>
+    <li><strong>Role of the foundation model.</strong> In SENSEI the foundation model annotates observations, and its knowledge enters as a scalar reward. In ExpJEPA the foundation model writes a program that proposes explicit goal scenes.</li>
+    <li><strong>Feedback.</strong> SENSEI's reward function is distilled once, from a dataset gathered beforehand. Our coding agent revises its program during training on the basis of statistics of the agent's own experience, so the goal distribution adapts to what the current world model can achieve (Figure 10).</li>
+    <li><strong>Interface to behaviour.</strong> SENSEI requires a reward predictor and a policy that is trained in imagination. In ExpJEPA a goal is an image, the existing latent planner pursues it, and neither a reward model nor a policy is learned.</li>
+    <li><strong>World model and evaluation.</strong> SENSEI builds on a reconstruction-based world model and evaluates it by the interactions that exploration discovers and by how quickly task policies can be learned with it. We train a JEPA and evaluate it by zero-shot planning towards goal images.</li>
   </ul>
+
+  <p>The findings differ as well. SENSEI reports that semantic guidance improves over exploration by uncertainty alone. In our setting the purely intrinsic objective remains ahead of agent-written goals, and the two are complementary. Related uses of language models that write code for agents include Eureka,<sup><a href="#ref-eureka">14</a></sup> where the program is a reward function, and Voyager,<sup><a href="#ref-voyager">15</a></sup> where it is a library of skills.</p>
+
+  <h2 id="conclusion">8. Conclusion</h2>
+
+  <p>We studied online training of a JEPA world model from the agent's own experience and compared exploration strategies under a fixed model, training budget and evaluation. Directed exploration is necessary: with random actions the model observes almost no object interaction and cannot plan a push. An intrinsic objective, a learned value of future prediction error that the planner maximises directly, yields the best model and closes about two thirds of the gap to a reference trained offline on expert demonstrations. For goal-conditioned planning, performance follows the reachability and the structure of the goal distribution, from random goals to replayed goals to goals written and revised by a coding agent, and agent-written goals combine well with the intrinsic objective.</p>
+
+  <p>The analysis also identifies what remains open. All models lose goal coverage when planning continues near the goal, and the goal-conditioned strategies gather little experience at the centre of the arena, where Curiosity concentrates. Extending ExpJEPA to environments with several objects and to encoders that are trained end to end is the natural next step.</p>
 
   <h2 id="refs">References</h2>
   <ol class="refs">
-    <li id="ref-lewm">L. Maes, Q. Le Lidec, D. Scieur, Y. LeCun, R. Balestriero. <a href="https://arxiv.org/abs/2603.19312">LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels</a>. arXiv, 2026.</li>
+    <li id="ref-jepa">Y. LeCun. <a href="https://openreview.net/forum?id=BZ5a1r-kVsf">A Path Towards Autonomous Machine Intelligence</a>. OpenReview, 2022.</li>
     <li id="ref-dinowm">G. Zhou, H. Pan, Y. LeCun, L. Pinto. <a href="https://arxiv.org/abs/2411.04983">DINO-WM: World Models on Pre-trained Visual Features enable Zero-shot Planning</a>. arXiv, 2024.</li>
+    <li id="ref-lewm">L. Maes, Q. Le Lidec, D. Scieur, Y. LeCun, R. Balestriero. <a href="https://arxiv.org/abs/2603.19312">LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels</a>. arXiv, 2026.</li>
     <li id="ref-schmidhuber">J. Schmidhuber. A Possibility for Implementing Curiosity and Boredom in Model-Building Neural Controllers. From Animals to Animats, 1991.</li>
     <li id="ref-icm">D. Pathak, P. Agrawal, A. A. Efros, T. Darrell. <a href="https://arxiv.org/abs/1705.05363">Curiosity-driven Exploration by Self-supervised Prediction</a>. ICML, 2017.</li>
     <li id="ref-p2e">R. Sekar, O. Rybkin, K. Daniilidis, P. Abbeel, D. Hafner, D. Pathak. <a href="https://arxiv.org/abs/2005.05960">Planning to Explore via Self-Supervised World Models</a>. ICML, 2020.</li>
     <li id="ref-her">M. Andrychowicz, F. Wolski, A. Ray, et al. <a href="https://arxiv.org/abs/1707.01495">Hindsight Experience Replay</a>. NeurIPS, 2017.</li>
     <li id="ref-goexplore">A. Ecoffet, J. Huizinga, J. Lehman, K. O. Stanley, J. Clune. <a href="https://arxiv.org/abs/1901.10995">Go-Explore: a New Approach for Hard-Exploration Problems</a>. arXiv, 2019.</li>
     <li id="ref-lexa">R. Mendonca, O. Rybkin, K. Daniilidis, D. Hafner, D. Pathak. <a href="https://arxiv.org/abs/2110.09514">Discovering and Achieving Goals via World Models</a>. NeurIPS, 2021.</li>
+    <li id="ref-dp">C. Chi, Z. Xu, S. Feng, et al. <a href="https://arxiv.org/abs/2303.04137">Diffusion Policy: Visuomotor Policy Learning via Action Diffusion</a>. RSS, 2023.</li>
+    <li id="ref-mujoco">E. Todorov, T. Erez, Y. Tassa. MuJoCo: A Physics Engine for Model-Based Control. IROS, 2012.</li>
+    <li id="ref-dinov3">O. Siméoni, H. V. Vo, M. Seitzer, et al. <a href="https://arxiv.org/abs/2508.10104">DINOv3</a>. arXiv, 2025.</li>
+    <li id="ref-sensei">C. Sancaktar, C. Gumbsch, A. Zadaianchuk, P. Kolev, G. Martius. <a href="https://arxiv.org/abs/2503.01584">SENSEI: Semantic Exploration Guided by Foundation Models to Learn Versatile World Models</a>. ICML, 2025.</li>
     <li id="ref-eureka">Y. J. Ma, W. Liang, G. Wang, et al. <a href="https://arxiv.org/abs/2310.12931">Eureka: Human-Level Reward Design via Coding Large Language Models</a>. ICLR, 2024.</li>
     <li id="ref-voyager">G. Wang, Y. Xie, Y. Jiang, et al. <a href="https://arxiv.org/abs/2305.16291">Voyager: An Open-Ended Embodied Agent with Large Language Models</a>. arXiv, 2023.</li>
-    <li id="ref-dp">C. Chi, Z. Xu, S. Feng, et al. <a href="https://arxiv.org/abs/2303.04137">Diffusion Policy: Visuomotor Policy Learning via Action Diffusion</a>. RSS, 2023.</li>
-    <li id="ref-dinov3">O. Siméoni, H. V. Vo, M. Seitzer, et al. <a href="https://arxiv.org/abs/2508.10104">DINOv3</a>. arXiv, 2025.</li>
-    <li id="ref-jepa">Y. LeCun. <a href="https://openreview.net/forum?id=BZ5a1r-kVsf">A Path Towards Autonomous Machine Intelligence</a>. OpenReview, 2022.</li>
   </ol>
 
   <h2 id="cite">Citation</h2>
@@ -385,7 +375,6 @@
 }</pre>
 
   <footer class="end">
-    <p>The model is <a href="https://github.com/lucas-maes/le-wm">LeWorldModel</a> with a frozen <a href="https://arxiv.org/abs/2508.10104">DINOv3</a> encoder. Every run used one A100 GPU. Figures and videos were generated from the runs' recorded frames and result files.</p>
     <p><a href="../../">← Back to the homepage</a></p>
   </footer>
 

@@ -71,8 +71,6 @@ h1 .sub { display: block; font-weight: 500; font-size: 0.66em; line-height: 1.25
 
 .byline { font-size: 0.95em; color: var(--muted); margin-bottom: 0.3em; }
 .byline strong { color: var(--text); font-weight: 600; }
-.note { font-size: 0.9em; font-style: italic; color: var(--muted); margin-bottom: 2em; }
-
 h2 {
   font-size: 1.5em;
   line-height: 1.25;
@@ -108,25 +106,7 @@ li { margin-bottom: 0.35em; }
 .toc ol { margin: 0; padding-left: 1.3em; columns: 2; column-gap: 36px; }
 .toc li { margin-bottom: 0.25em; break-inside: avoid; }
 
-/* ---------- summary box and number tiles ---------- */
-
-.tldr {
-  border-left: 4px solid var(--accent);
-  background: #f3f7fe;
-  border-radius: 0 10px 10px 0;
-  padding: 16px 22px 8px;
-  margin-top: 1.6em;
-  margin-bottom: 1.6em;
-}
-.tldr .label { font-family: var(--sans); font-size: 0.7em; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 6px; }
-.tldr ul { margin-bottom: 0.5em; }
-
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 1.6em; margin-bottom: 1.8em; }
-.tile { border: 1px solid var(--edge); border-radius: 10px; padding: 14px 18px 12px; background: #fff; }
-.tile .who { font-family: var(--sans); font-size: 0.66em; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 7px; }
-.tile .big { font-family: var(--sans); font-size: 2.1em; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: #191919; font-variant-numeric: tabular-nums; }
-.tile .big small { font-size: 0.45em; font-weight: 500; color: var(--muted); letter-spacing: 0; }
-.tile .what { font-size: 0.86em; line-height: 1.35; color: var(--muted); }
+/* ---------- method chips ---------- */
 
 .chip { display: inline-block; width: 11px; height: 11px; border-radius: 3px; flex: none; vertical-align: baseline; }
 .c-random { background: #5a5a5a; }
@@ -135,7 +115,7 @@ li { margin-bottom: 0.35em; }
 .c-agent { background: #f2a600; }
 .c-agent_errval { background: #008a17; }
 .c-errval { background: #ec4647; }
-.c-expert { background: #191919; }
+.c-expert { background: #8f8f8f; }
 
 /* ---------- figures and videos ---------- */
 
@@ -146,55 +126,6 @@ figure a { display: block; }
 figcaption { font-size: 0.89em; line-height: 1.5; color: var(--muted); margin: 12px auto 0; max-width: 780px; }
 figcaption strong { color: var(--text); }
 
-/* ---------- the collectors: tabs without scripts ---------- */
-
-.tabs { margin-top: 1.8em; margin-bottom: 2.2em; border: 1px solid var(--edge); border-radius: 12px; padding: 14px 16px 16px; background: #fff; }
-.tabs > input { position: absolute; opacity: 0; pointer-events: none; }
-.tab-labels { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.tab-labels label {
-  font-family: var(--sans);
-  font-size: 0.72em;
-  font-weight: 550;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--edge);
-  background: var(--soft);
-  color: #333;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  user-select: none;
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-.tab-labels label:hover { border-color: #b9c0ca; }
-.panel { display: none; }
-.panel .lead { font-size: 1.02em; margin-bottom: 0.6em; }
-.panel .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
-.panel .fact { background: var(--soft); border-radius: 8px; padding: 9px 13px 8px; }
-.panel .fact b { font-family: var(--sans); font-size: 1.12em; font-weight: 650; color: #191919; font-variant-numeric: tabular-nums; }
-.panel .fact span { display: block; font-size: 0.8em; line-height: 1.3; color: var(--muted); }
-.panel video { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--edge); }
-.panel .small { font-size: 0.84em; color: var(--muted); margin: 8px 0 0; }
-
-#t-random:checked ~ .panels #p-random,
-#t-randgoal:checked ~ .panels #p-randgoal,
-#t-realgoal:checked ~ .panels #p-realgoal,
-#t-agent:checked ~ .panels #p-agent,
-#t-agent_errval:checked ~ .panels #p-agent_errval,
-#t-errval:checked ~ .panels #p-errval,
-#t-expert:checked ~ .panels #p-expert { display: block; }
-
-#t-random:checked ~ .tab-labels label[for="t-random"],
-#t-randgoal:checked ~ .tab-labels label[for="t-randgoal"],
-#t-realgoal:checked ~ .tab-labels label[for="t-realgoal"],
-#t-agent:checked ~ .tab-labels label[for="t-agent"],
-#t-agent_errval:checked ~ .tab-labels label[for="t-agent_errval"],
-#t-errval:checked ~ .tab-labels label[for="t-errval"],
-#t-expert:checked ~ .tab-labels label[for="t-expert"] { background: #191919; border-color: #191919; color: #fff; }
-
-.tabs > input:focus-visible ~ .tab-labels { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
-
 /* ---------- table ---------- */
 
 .table-wrap { overflow-x: auto; margin-top: 1.6em; margin-bottom: 1.8em; }
@@ -203,9 +134,24 @@ table.results th, table.results td { padding: 8px 10px; text-align: right; borde
 table.results th:first-child, table.results td:first-child { text-align: left; }
 table.results thead th { font-weight: 600; color: var(--muted); border-bottom: 1.5px solid #cfd4da; vertical-align: bottom; white-space: normal; }
 table.results td.best { font-weight: 700; color: #191919; }
-table.results tr.ref td { background: var(--soft); }
+table.results th.text, table.results td.text { text-align: left; white-space: normal; }
+table.results .sd { font-weight: 400; color: var(--muted); }
+table.results tr.group td { font-size: 0.9em; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding-top: 16px; border-bottom: 1.5px solid #cfd4da; }
+table.results tr.ref td { color: var(--muted); }
 table.results td .chip { margin-right: 8px; }
+table.results mjx-container { font-size: 112% !important; }
 .table-note { font-size: 0.86em; color: var(--muted); margin-top: -1em; }
+.table-note strong { color: var(--text); }
+
+/* ---------- equations and the algorithm ---------- */
+
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; padding: 4px 0; margin: 1.1em auto !important; }
+
+.algo { border-top: 2px solid #191919; border-bottom: 2px solid #191919; padding: 10px 6px 8px; margin-top: 1.8em; margin-bottom: 1.9em; font-size: 0.95em; line-height: 1.55; }
+.algo .label { font-weight: 700; padding-bottom: 7px; margin-bottom: 9px; border-bottom: 1px solid #cfd4da; }
+.algo p { margin: 0 0 0.3em; }
+.algo .l1 { padding-left: 1.6em; }
+.algo .l2 { padding-left: 3.2em; }
 
 /* ---------- the agent's notebook ---------- */
 
@@ -215,14 +161,7 @@ table.results td .chip { margin-right: 8px; }
 .entry .when b { color: #191919; font-weight: 650; }
 .entry blockquote { margin: 3px 0 0; font-family: var(--mono); font-size: 0.72em; line-height: 1.6; color: #2f3338; background: var(--soft); border-radius: 8px; padding: 10px 14px; }
 
-/* ---------- call-outs, takeaways, references ---------- */
-
-.aside { background: var(--soft); border: 1px solid var(--edge); border-radius: 10px; padding: 14px 20px 4px; font-size: 0.95em; margin-top: 1.5em; margin-bottom: 1.7em; }
-.aside .label { font-family: var(--sans); font-size: 0.7em; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-
-ol.takeaways { counter-reset: t; list-style: none; padding-left: 0; }
-ol.takeaways li { counter-increment: t; position: relative; padding-left: 46px; margin-bottom: 0.9em; }
-ol.takeaways li::before { content: counter(t); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%; background: #191919; color: #fff; font-family: var(--sans); font-size: 0.72em; font-weight: 650; display: flex; align-items: center; justify-content: center; }
+/* ---------- references ---------- */
 
 .refs { font-size: 0.88em; line-height: 1.5; }
 .refs li { margin-bottom: 0.5em; }
@@ -234,9 +173,7 @@ footer.end { margin-top: 3.5em; padding-top: 16px; border-top: 1px solid var(--r
 @media (max-width: 760px) {
   body { font-size: 18px; padding: 0 20px; margin-top: 24px; }
   h1 { font-size: 1.8em; }
-  .tiles { grid-template-columns: 1fr; }
   .toc ol { columns: 1; }
-  .panel .facts { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
