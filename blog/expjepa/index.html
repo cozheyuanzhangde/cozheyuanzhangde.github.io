@@ -366,7 +366,7 @@
 
   <p>We studied online training of a JEPA world model from the agent's own experience and compared exploration strategies under a fixed model, training budget and evaluation. Directed exploration is necessary: with random actions the model observes almost no object interaction and is the weakest on every metric. An intrinsic objective, a learned value of future prediction error that the planner maximises directly, yields the highest goal coverage at the end of an episode, and goals written and revised by a coding agent yield the highest best coverage. On each metric the best online strategy closes about two thirds of the gap to a reference trained offline on expert demonstrations. For goal-conditioned planning, performance follows the reachability and the structure of the goal distribution, from random goals to replayed goals to goals written and revised by a coding agent, and agent-written goals combine well with the intrinsic objective.</p>
 
-  <p>The analysis also identifies what remains open. All models lose goal coverage when planning continues near the goal, and the goal-conditioned strategies gather little experience at the centre of the arena, where Curiosity concentrates. Extending ExpJEPA to environments with several objects and to encoders that are trained end to end is the natural next step.</p>
+  <p>The analysis also identifies what remains open. All models lose goal coverage when planning continues near the goal, and the goal-conditioned strategies gather little experience at the centre of the arena, where Curiosity concentrates. Extending ExpJEPA to more environments, and ultimately to real-world robotic manipulation, is the natural next step.</p>
 
   <h2 id="refs">References</h2>
   <ol class="refs">
