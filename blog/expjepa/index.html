@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../blog.css?v=3">
+  <link rel="stylesheet" href="../blog.css?v=4">
   <link rel="icon" href="data:,">
   <script>
     window.MathJax = {
@@ -35,8 +35,8 @@
   <p class="deck">We study how a latent world model can be trained online from its own experience, without rewards, demonstrations or a task. With the model, the training budget and the evaluation held fixed, we compare exploration strategies based on intrinsic motivation and on goal-conditioned planning, including goals written by a coding agent.</p>
   <p class="byline">Written by <strong>Zheyuan Zhang</strong> · Posted on <time datetime="2026-12-14">December 14, 2026</time> · Last updated on <time datetime="2026-12-15">December 15, 2026</time></p>
 
-  <figure class="wide framed">
-    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/hero_poster.jpg" width="1224" height="910" aria-label="Six panels, each showing an example episode of one exploration strategy: random actions, random goals, replayed goals, agent-written goals, agent goals with curiosity, and curiosity."><source src="assets/hero.mp4" type="video/mp4"></video>
+  <figure class="framed">
+    <video style="--shape: 1.3451" autoplay loop muted playsinline controls preload="metadata" poster="assets/hero_poster.jpg" width="1224" height="910" aria-label="Six panels, each showing an example episode of one exploration strategy: random actions, random goals, replayed goals, agent-written goals, agent goals with curiosity, and curiosity."><source src="assets/hero.mp4" type="video/mp4"></video>
     <figcaption><strong>Figure 1. An example episode of each exploration strategy, late in training.</strong> The blue disc is the agent and the grey block is the T. The thin line traces the agent and the thick line traces the T.</figcaption>
   </figure>
 
@@ -110,7 +110,7 @@
 
   <h2 id="method">3. Online Learning From Experience</h2>
 
-  <figure class="wide">
+  <figure>
     <a href="assets/overview.png"><img src="assets/overview.png" alt="Diagram of a loop: the environment produces frames and actions that enter the experience buffer, batches from the buffer update the world model, the planner uses the model's predictions to choose actions, and the exploration strategy gives the planner its objective." width="2240" height="744" loading="lazy"></a>
     <figcaption><strong>Figure 2. ExpJEPA.</strong> The agent acts with a planner that uses the current world model, and the world model is updated from the agent's experience. The exploration strategy supplies the planner's objective and is the only component that differs between the compared methods.</figcaption>
   </figure>
@@ -195,7 +195,7 @@
 
   <h2 id="setup">5. Experimental Setup</h2>
 
-  <figure class="wide">
+  <figure>
     <a href="assets/setup.png"><img src="assets/setup.png" alt="Left: a frame of the arena with the agent, the T block and the marker labelled. Right: start and goal images of one reach case and four push cases." width="2240" height="820" loading="lazy"></a>
     <figcaption><strong>Figure 3. Environment and evaluation.</strong> Left: an observation. Right: start and goal images of one Reach case and four Push cases, cropped around the objects. The four Push cases come from the four groups of goals, in which the goal T covers none, less than half, more than half, or all of the marker.</figcaption>
   </figure>
@@ -243,7 +243,7 @@
   </div>
   <p class="table-note"><strong>Table 2. Main results.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Mean ± standard deviation over three runs. Bold marks the best online method in each column. <sup>†</sup>Two runs.</p>
 
-  <figure class="wide">
+  <figure>
     <a href="assets/curves.png"><img src="assets/curves.png" alt="Four line charts against training updates. Push after the first plan: curiosity and the two strategies with agent-written goals are highest among the online methods. Push at the end of the episode: curiosity is highest. Push at its best: the two strategies with agent-written goals are highest. Reach: all online methods fall to about 20 px." width="2240" height="750" loading="lazy"></a>
     <figcaption><strong>Figure 4. Evaluation during training.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Lines show the mean over runs and bands the range across runs. The grey dashed line is the offline expert reference.</figcaption>
   </figure>
@@ -260,20 +260,20 @@
 
   <p>The methods differ only in exploration, so differences between the models must originate in their experience. We characterise the experience by where the T is while it is in motion, estimated from the recorded frames (Figure 5).</p>
 
-  <figure class="wide">
+  <figure>
     <a href="assets/maps.png"><img src="assets/maps.png" alt="Seven heat maps of the arena. Random actions: almost empty. Random goals: the T moves mostly along the walls. Replayed goals, agent goals, agent goals with curiosity: even over the arena. Curiosity: concentrated at the centre. Offline expert: concentrated at the marker." width="2240" height="484" loading="lazy"></a>
     <figcaption><strong>Figure 5. Where the T is while it is in motion.</strong> Each map shows the arena in 32 × 32 cells over the last 10,000 updates. Colour gives the density of frames in which the T moves, relative to a uniform spread of all frames. The percentage is the share of frames in which the T moves, and the cross marks the centre of the marker. The map on the right is the fixed dataset of the offline expert reference.</figcaption>
   </figure>
 
   <p>With random actions the T moves in 2 % of the frames, and in 89 % of the episodes it ends within 50 px of where it started. The model therefore observes almost no object interaction. The goal-conditioned strategies raise the share to about 30 %. Random goals drive the T towards the walls. Their goal poses usually lie far away (Section 6.3), and a push in that direction tends to end at a wall. Replayed and agent-written goals distribute the interaction evenly over the arena. Curiosity keeps the T in motion in 78 % of the frames and concentrates the interaction at the centre of the arena: the T is within 200 px of the marker in 59 % of its frames, against 12 to 21 % for the goal-conditioned strategies.</p>
 
-  <figure class="wide framed">
-    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/maps_poster.jpg" width="1280" height="316" aria-label="Animation of the six maps of Figure 5 over the course of training. All maps start nearly empty and diverge as training proceeds."><source src="assets/maps.mp4" type="video/mp4"></video>
+  <figure class="framed">
+    <video style="--shape: 4.0506" autoplay loop muted playsinline controls preload="metadata" poster="assets/maps_poster.jpg" width="1280" height="316" aria-label="Animation of the six maps of Figure 5 over the course of training. All maps start nearly empty and diverge as training proceeds."><source src="assets/maps.mp4" type="video/mp4"></video>
     <figcaption><strong>Figure 6. The maps of Figure 5 over the course of training.</strong> All strategies start from random actions and diverge as the strategy takes control of more slots.</figcaption>
   </figure>
 
-  <figure class="wide framed">
-    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/growing_poster.jpg" width="1222" height="752" aria-label="Example episodes of curiosity and of agent-written goals after 1,000, 20,000, 45,000 and 90,000 updates. Object interaction increases with training."><source src="assets/growing.mp4" type="video/mp4"></video>
+  <figure class="framed">
+    <video style="--shape: 1.6250" autoplay loop muted playsinline controls preload="metadata" poster="assets/growing_poster.jpg" width="1222" height="752" aria-label="Example episodes of curiosity and of agent-written goals after 1,000, 20,000, 45,000 and 90,000 updates. Object interaction increases with training."><source src="assets/growing.mp4" type="video/mp4"></video>
     <figcaption><strong>Figure 7. Example episodes at four stages of training,</strong> for Curiosity and for agent-written goals.</figcaption>
   </figure>
 
@@ -281,7 +281,7 @@
 
   <p>The three goal-conditioned strategies differ only in the distribution of goals. Figure 8 shows these distributions relative to the pose of the T at the moment a goal is proposed, and Table 3 relates what a goal asks for to what happens during the plan.</p>
 
-  <figure class="wide">
+  <figure>
     <a href="assets/goals.png"><img src="assets/goals.png" alt="Three panels with the current T at the centre and goal T poses drawn as outlines. Random goals: outlines scattered over the whole panel. Replayed goals: outlines clustered around the current T with varied rotations. Agent goals: outlines clustered tightly around the current T." width="2240" height="796" loading="lazy"></a>
     <figcaption><strong>Figure 8. Goal distributions.</strong> The grey T at the centre is the current pose of the T. Each outline is the pose of the T in one proposed goal, drawn relative to the current pose, and each dot is the position of the agent in that goal. Each panel shows 90 goals from the last 10,000 updates.</figcaption>
   </figure>
@@ -306,7 +306,7 @@
 
   <h3 id="r-analysis">6.4 Analysis of the Push evaluation</h3>
 
-  <figure class="wide">
+  <figure>
     <a href="assets/analysis.png"><img src="assets/analysis.png" alt="Left: goal coverage by group of goals. The goal-conditioned methods fall from above 36 % to below 16 % as the goal T moves onto the marker, curiosity stays near 38 %, and the offline expert rises from 33 % to 65 %. Right: goal coverage over the 200 actions of an episode, which peaks after 25 actions for every method and then decreases." width="2240" height="880" loading="lazy"></a>
     <figcaption><strong>Figure 9. Goal coverage on Push,</strong> (a) at the end of the episode, by the share of the goal T that lies on the marker, and (b) over the 200 actions of a test episode. The grey dashed line is the offline expert reference.</figcaption>
   </figure>
@@ -320,7 +320,7 @@
   <h3 id="r-agent">6.5 Evolution of the agent-written goal generator</h3>
 
   <figure>
-    <a href="assets/agent.png"><img src="assets/agent.png" alt="Top: the share of goals during which the T moved rises from 34 % to 80 % over twenty sessions. Bottom: heat map of the share of goals of eight types over training, with new types appearing over time." width="1720" height="950" loading="lazy"></a>
+    <a href="assets/agent.png"><img src="assets/agent.png" alt="Top: the share of goals during which the T moved rises from 34 % to 80 % over twenty sessions. Bottom: heat map of the share of goals of eight types over training, with new types appearing over time." width="2240" height="920" loading="lazy"></a>
     <figcaption><strong>Figure 10. The goal generator of one run over its 20 sessions.</strong> Top: share of goals during which the T moved. Bottom: composition of the proposed goals by type, in the order in which the types first appear.</figcaption>
   </figure>
 

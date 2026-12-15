@@ -1,4 +1,4 @@
-/* Blog posts: the homepage's type and colours (stylesheet.css), a reading column, wider figures. */
+/* Blog posts: the homepage's type, colours, font size and width (stylesheet.css). Text and figures span the page. */
 
 :root {
   --text: #2b2b2b;
@@ -22,7 +22,7 @@ body {
   margin: 40px auto 80px;
   padding: 0 40px;
   line-height: 1.65;
-  font-size: 21px;
+  font-size: 20px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -58,10 +58,7 @@ a:hover { text-decoration: underline; }
 }
 .text-btn:hover { color: var(--accent); text-decoration: none; }
 
-/* ---------- the reading column ---------- */
-
-.post > * { max-width: 1040px; margin-left: auto; margin-right: auto; }
-.post > .wide { max-width: 1240px; }
+/* ---------- the post ---------- */
 
 h1 {
   font-size: 2.25em;
@@ -126,9 +123,11 @@ li { margin-bottom: 0.35em; }
 
 figure { margin-top: 2em; margin-bottom: 2.1em; }
 figure img, figure video { display: block; width: 100%; height: auto; border-radius: 8px; }
+/* a video never grows taller than the window: it keeps its shape (--shape is its width over its height) and is centred */
+figure video { width: min(100%, calc(86vh * var(--shape, 3))); margin: 0 auto; }
 figure.framed img, figure.framed video { border: 1px solid var(--edge); }
 figure a { display: block; }
-figcaption { font-size: 0.89em; line-height: 1.5; color: var(--muted); margin: 12px auto 0; max-width: 1040px; }
+figcaption { font-size: 0.89em; line-height: 1.5; color: var(--muted); margin: 12px 0 0; }
 figcaption strong { color: var(--text); }
 
 /* ---------- table ---------- */
@@ -178,9 +177,12 @@ pre.bibtex { font-family: var(--mono); font-size: 0.7em; line-height: 1.55; back
 footer.end { margin-top: 3.5em; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 0.88em; color: var(--muted); }
 
 @media (max-width: 760px) {
-  body { font-size: 18px; padding: 0 20px; margin-top: 24px; }
   h1 { font-size: 1.8em; }
   .toc ol { columns: 1; }
+}
+
+@media (max-width: 640px) {
+  body { font-size: 18px; padding: 0 22px; margin-top: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
