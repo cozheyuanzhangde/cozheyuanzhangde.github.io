@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Online World Model Training From Experience</title>
+  <meta name="author" content="Zheyuan Zhang">
+  <meta name="description" content="A latent world model collects its own training data in six ways, from random actions to curiosity to goals written by a coding agent, and is compared with one trained on expert demonstrations.">
+  <!-- Draft under review: this line keeps search engines away. Delete it to make the post findable. -->
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../blog.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+
+<nav class="topbar">
+  <a class="home" href="../../">Zheyuan "Brian" Zhang</a>
+  <span class="where"><a href="../../#blog">Blog</a></span>
+</nav>
+
+<article class="post">
+
+  <div class="kicker">Research notes · World models · Exploration</div>
+  <h1>Online World Model Training From Experience
+    <span class="sub">Revisiting Intrinsic Motivation and Goal-Conditioned Planning</span></h1>
+  <p class="deck">A world model can only plan through what it has seen. We let one collect its own experience in six different ways, from pure noise to goals written by a coding agent, and measure how close each gets to a model raised on an expert's demonstrations.</p>
+  <p class="byline">Written by <strong>Zheyuan Zhang</strong> · Updated on December 14, 2026</p>
+  <p class="note">Work in progress: 3 of the 21 runs were still training when this was written, so entries marked * rest on fewer than three seeds and will be updated. This post was drafted with help from an LLM; every number and figure comes from the experiment logs.</p>
+
+  <figure class="wide framed">
+    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/hero_poster.jpg" width="1224" height="966" aria-label="Six panels, each showing one episode of a different way of collecting data: random actions, random goals, replayed goals, agent-written goals, curiosity and expert demonstrations."><source src="assets/hero.mp4" type="video/mp4"></video>
+    <figcaption><strong>One typical episode from each way of collecting data</strong>, at the end of training (the expert's is one episode of its fixed dataset). The blue dot is the agent, the grey block is the T; the thin line is the agent's path and the thick line the T's. For each panel we drew 12 random episodes, sorted them by how far the T ended from where it began, and show the median one, so nothing here is hand-picked. Random actions wander past the T. The goal-driven collectors walk up to it and push it somewhere. Curiosity never lets go of it. The expert parks it on the green marker.</figcaption>
+  </figure>
+
+  <div class="tldr">
+    <div class="label">In short</div>
+    <ul>
+      <li>We train a latent world model (LeWorldModel on frozen DINOv3 features) <strong>online</strong>: the data it learns from is collected by a planner that runs on the very model being trained. There is no policy and no reward anywhere.</li>
+      <li>With the model, the budget and the tests fixed, we change only <strong>who chooses the actions</strong>: noise, three kinds of goal-conditioned planning (random goals, replayed goals, goals written by a coding agent), curiosity, and a mix of the last two.</li>
+      <li><strong>Curiosity ends up the best self-taught pusher</strong>: 37.9 % on our push test, against 12.7 % for random data and 50.5 % for expert demonstrations. It closes about two-thirds of the gap to the expert without ever seeing a demonstration.</li>
+      <li>The expert's model pushes best but is the only one that cannot reliably walk the agent to a point, and its predictions barely depend on the action. <strong>Data that looks like the test is not the same as data that teaches control.</strong></li>
+    </ul>
+  </div>
+
+  <nav class="toc">
+    <div class="label">Contents</div>
+    <ol>
+      <li><a href="#why">A world model is what it eats</a></li>
+      <li><a href="#setup">The setup, in one loop</a></li>
+      <li><a href="#collectors">Six ways to choose an action</a></li>
+      <li><a href="#data">What the collected data looks like</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#agent">Reading the coding agent's notebook</a></li>
+      <li><a href="#takeaways">Takeaways</a></li>
+      <li><a href="#limits">What this does not show</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="why">1. A world model is what it eats</h2>
+
+  <p>Put an agent in a room with one movable object and let it press random buttons for 12.8 million steps. How often does the object move? In our arena: in 2.1 % of the frames. In 89 % of the episodes, the object ends within 50 px of where it started.</p>
+
+  <p>A world model trained on that stream has mostly watched a dot wander across an empty floor. Ask it to plan a push and it does about as well as flailing: 12.7 % on our push test, against 12.0 % for random actions with no model at all.</p>
+
+  <p>This is why latent world models such as DINO-WM<sup><a href="#ref-dinowm">2</a></sup> and LeWorldModel<sup><a href="#ref-lewm">1</a></sup> are trained on <strong>demonstrations</strong>. Someone who already knows the task collects the data, and the model learns the part of the world that the expert walks through. It works, and we reproduce it below. But it assumes away the hard part. In a new environment there is no expert. There is only a model, a body, and time.</p>
+
+  <p>So this post asks one narrow question and tries to answer it carefully: <strong>if a world model has to collect its own experience, who should choose the actions?</strong> Two families of answers are decades old. <em>Intrinsic motivation</em> says: go where your predictions fail.<sup><a href="#ref-schmidhuber">3</a>,<a href="#ref-icm">4</a>,<a href="#ref-p2e">5</a></sup> <em>Goal-conditioned exploration</em> says: set yourself goals and practise reaching them.<sup><a href="#ref-her">6</a>,<a href="#ref-goexplore">7</a>,<a href="#ref-lexa">8</a></sup> Both were mostly studied with learned policies and, sooner or later, a reward. Here there is neither. The only thing that learns is the world model, and every behaviour comes from planning through it. That makes the comparison unusually clean: a collector can only help by changing what the model gets to see.</p>
+
+  <p>We also try a newer answer, in the spirit of letting language models write rewards and curricula:<sup><a href="#ref-eureka">9</a>,<a href="#ref-voyager">10</a></sup> hand the job of inventing goals to a <strong>coding agent</strong> that watches the data come in and rewrites its own goal-proposing code twenty times during a run.</p>
+
+  <h2 id="setup">2. The setup, in one loop</h2>
+
+  <p><strong>The world.</strong> We use PushT,<sup><a href="#ref-dp">11</a></sup> the familiar task in which a disc pushes a T-shaped block, with MuJoCo dynamics and one change: the arena is 1024 px wide, twice the usual side. That is on purpose. In the usual arena a random agent bumps into the T all the time and exploration is hardly a problem; in the larger one, contact has to be sought. Walls keep the agent and the T inside. The model sees 512-px frames and the agent's own position, an action is a small step in x and y, and an episode lasts 200 steps from a random layout.</p>
+
+  <figure class="wide">
+    <a href="assets/setup.png"><img src="assets/setup.png" alt="Left: one frame of the arena with the agent, the T and the marker labelled. Right: start and goal images of one reach case and of four push cases." width="2240" height="950" loading="lazy"></a>
+    <figcaption><strong>Figure 1. The world and the two tests.</strong> Left: what the model sees. Right: a test hands the planner a goal image and scores how close the scene gets to it. In <em>reach</em> only the agent has to move. In <em>push</em> the T has to move as well; every push goal is the last frame of a push that really happened, so it is known to be reachable, and the 120 cases are split evenly by how much of the marker the goal's T covers. That split will matter in <a href="#lives">Section 5</a>.</figcaption>
+  </figure>
+
+  <p><strong>The model.</strong> LeWorldModel (LeWM)<sup><a href="#ref-lewm">1</a></sup> is a joint-embedding predictive architecture:<sup><a href="#ref-jepa">13</a></sup> an encoder turns each frame into one latent vector, and a predictor guesses the next latent from the latents so far and the action. Nothing is reconstructed in pixels. We keep LeWM's projector, predictor, action encoder and loss as they are and replace its trainable encoder with a <strong>frozen DINOv3 ViT-B/16</strong>.<sup><a href="#ref-dinov3">12</a></sup> Freezing the encoder removes a moving part: every run sees through the same eyes, so differences between runs come from the data.</p>
+
+  <p><strong>The loop.</strong> A run alternates between acting and learning (Figure 2). It makes one gradient update on a batch of 128 for every 128 steps it takes in the world, for 100,000 updates, and it learns from a replay buffer of its latest million steps. Planning is the cross-entropy method in latent space, as in LeWM: sample action sequences, roll the predictor forward, keep the ones whose predicted latent lands closest to the goal's latent, and repeat.</p>
+
+  <figure class="wide">
+    <a href="assets/loop.png"><img src="assets/loop.png" alt="Diagram of the loop: collect episodes, remember the latest million steps, learn the world model, and send the newest weights back to the planner; a separate test box reads saved weights." width="2240" height="780" loading="lazy"></a>
+    <figcaption><strong>Figure 2. One run.</strong> What makes it <em>online</em> is the arrow at the bottom: the planner that collects the next data runs on the weights that the last data just changed. The tests read saved weights every 5,000 updates and never feed anything back.</figcaption>
+  </figure>
+
+  <p>Early in a run those weights are noise, and a planner on a noise model is just an expensive random number generator. So every collector starts fully random and hands over gradually: time is cut into 25-step slots, and the share of slots given to the planner grows linearly from 0 to 90 % over the first 50,000 updates, then stays there. The last 10 % remain random to the end.</p>
+
+  <p><strong>The tests.</strong> Every 5,000 updates we freeze the weights and run two tests with LeWM's planner and a fixed set of cases (Figure 1). <em>Reach</em> has 100 cases and 50 actions, and its score is the agent's distance to its target in px (it starts 162 px away on average). <em>Push</em> has 120 cases and 200 actions, and its score is how much of the goal's T is covered by the T at the end, in percent. Doing nothing scores 6.8 %; random actions with no model score 12.0 %. Neither the collectors nor the coding agent ever see a test case or a test result.</p>
+
+  <div class="aside">
+    <div class="label">What is held fixed</div>
+    <p>The model, its size and optimiser, the 100,000 updates and 12.8 million steps, the replay buffer, the planner's settings, the hand-over schedule, the tests, the GPU type, and three seeds (41, 42, 43) per collector. The only thing that differs between runs is the box "Collect" in Figure 2.</p>
+  </div>
+
+  <h2 id="collectors">3. Six ways to choose an action</h2>
+
+  <p>Here are the six collectors, plus the expert that serves as a reference. Each tab shows three episodes from the end of training (the 25th, 50th and 75th percentile of T travel among 12 random episodes of seed 42) and three numbers we will come back to.</p>
+
+  <div class="tabs wide">
+    <input type="radio" name="collector" id="t-random">
+    <input type="radio" name="collector" id="t-randgoal">
+    <input type="radio" name="collector" id="t-realgoal">
+    <input type="radio" name="collector" id="t-agent">
+    <input type="radio" name="collector" id="t-errval" checked>
+    <input type="radio" name="collector" id="t-agent_errval">
+    <input type="radio" name="collector" id="t-expert">
+    <div class="tab-labels">
+      <label for="t-random"><span class="chip c-random"></span>Random actions</label>
+      <label for="t-randgoal"><span class="chip c-randgoal"></span>Random goals</label>
+      <label for="t-realgoal"><span class="chip c-realgoal"></span>Replayed goals</label>
+      <label for="t-agent"><span class="chip c-agent"></span>Agent-written goals</label>
+      <label for="t-errval"><span class="chip c-errval"></span>Curiosity</label>
+      <label for="t-agent_errval"><span class="chip c-agent_errval"></span>Agent goals + curiosity</label>
+      <label for="t-expert"><span class="chip c-expert"></span>Expert (reference)</label>
+    </div>
+    <div class="panels">
+      <section class="panel" id="p-random">
+        <p class="lead"><strong>Random actions.</strong> Uniform noise from the first step to the last. This is the floor: what the model gets when nobody thinks about data.</p>
+        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_random_poster.jpg" width="1008" height="366" aria-label="Three episodes collected with random actions"><source src="assets/clip_random.mp4" type="video/mp4"></video>
+        <div class="facts">
+          <div class="fact"><b>2 %</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>12.7 %</b><span>on the push test</span></div>
+          <div class="fact"><b>16.3 px</b><span>on the reach test (lower is better)</span></div>
+        </div>
+      </section>
+      <section class="panel" id="p-randgoal">
+        <p class="lead"><strong>Random goals.</strong> The planner is handed a goal scene drawn at random (an agent position and a T pose somewhere in the arena, rendered as an image) and tries to make the world look like it for 25 steps. Then it gets a new one. The simplest goal-conditioned explorer: no memory, and no judgement about which goals are feasible.</p>
+        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_randgoal_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward random goals"><source src="assets/clip_randgoal.mp4" type="video/mp4"></video>
+        <div class="facts">
+          <div class="fact"><b>31 %</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>25.9 %</b><span>on the push test</span></div>
+          <div class="fact"><b>20.4 px</b><span>on the reach test (lower is better)</span></div>
+        </div>
+      </section>
+      <section class="panel" id="p-realgoal">
+        <p class="lead"><strong>Replayed goals.</strong> Goals come from the run's own past. Whenever the T moved in the data so far, that push is remembered (read from the run's own frames, by colour). A goal re-enacts one of those pushes from wherever the T is now, choosing among a few drawn at random the one that starts closest to where the agent stands. Every goal is therefore something the agent has already managed once, in the spirit of hindsight relabelling<sup><a href="#ref-her">6</a></sup> and of returning to states you have visited.<sup><a href="#ref-goexplore">7</a></sup></p>
+        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_realgoal_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward replayed goals"><source src="assets/clip_realgoal.mp4" type="video/mp4"></video>
+        <div class="facts">
+          <div class="fact"><b>31 %</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>27.8 %*</b><span>on the push test</span></div>
+          <div class="fact"><b>18.8 px*</b><span>on the reach test (lower is better)</span></div>
+        </div>
+      </section>
+      <section class="panel" id="p-agent">
+        <p class="lead"><strong>Agent-written goals.</strong> A coding agent (Claude Code) writes the function that proposes goals, and may rewrite it every 5,000 updates after studying how the last round went. It is confined to its own folder with no network, and it is given only what the learner is given: frames, the agent's position, actions and the world model's own numbers. No simulator state, no test results. <a href="#agent">Section 6</a> reads its notebook.</p>
+        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_agent_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward goals written by a coding agent"><source src="assets/clip_agent.mp4" type="video/mp4"></video>
+        <div class="facts">
+          <div class="fact"><b>30 %</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>32.0 %</b><span>on the push test</span></div>
+          <div class="fact"><b>17.1 px</b><span>on the reach test (lower is better)</span></div>
+        </div>
+      </section>
+      <section class="panel" id="p-errval">
+        <p class="lead"><strong>Curiosity.</strong> No goals at all. A small critic learns to predict how wrong the world model is about to be (the discounted sum of its future prediction error, which we call the <em>error value</em>), and the planner picks the actions that the critic values most. Go where you are about to be surprised.<sup><a href="#ref-icm">4</a>,<a href="#ref-p2e">5</a></sup></p>
+        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_errval_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward high expected prediction error"><source src="assets/clip_errval.mp4" type="video/mp4"></video>
+        <div class="facts">
+          <div class="fact"><b>78 %</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>37.9 %</b><span>on the push test</span></div>
+          <div class="fact"><b>20.8 px</b><span>on the reach test (lower is better)</span></div>
+        </div>
+      </section>
+      <section class="panel" id="p-agent_errval">
+        <p class="lead"><strong>Agent goals + curiosity.</strong> The coding agent's goals, with the curiosity critic added as a second term in the planner's cost: get to the goal, and prefer the surprising way there.</p>
+        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_agent_errval_poster.jpg" width="1008" height="366" aria-label="Three episodes collected by planning toward agent-written goals with a curiosity term"><source src="assets/clip_agent_errval.mp4" type="video/mp4"></video>
+        <div class="facts">
+          <div class="fact"><b>39 %*</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>34.1 %*</b><span>on the push test</span></div>
+          <div class="fact"><b>18.7 px*</b><span>on the reach test (lower is better)</span></div>
+        </div>
+      </section>
+      <section class="panel" id="p-expert">
+        <p class="lead"><strong>Expert demonstrations (offline reference).</strong> Not a collector but a fixed dataset. A scripted expert that reads the simulator's state pushes the T onto the marker 185 times; following DINO-WM's recipe,<sup><a href="#ref-dinowm">2</a></sup> each demonstration is replayed with noise 100 times. That gives 18,685 episodes and 2.6 million steps, a fifth of what an online run collects, about two-thirds of them ending on the marker. Same model, same number of updates, same tests.</p>
+        <video autoplay loop muted playsinline controls preload="metadata" poster="assets/clip_expert_poster.jpg" width="1008" height="366" aria-label="Three episodes of the expert dataset"><source src="assets/clip_expert.mp4" type="video/mp4"></video>
+        <div class="facts">
+          <div class="fact"><b>34 %</b><span>of frames show the T moving</span></div>
+          <div class="fact"><b>50.5 %</b><span>on the push test</span></div>
+          <div class="fact"><b>66.9 px</b><span>on the reach test (lower is better)</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <p>One caveat belongs here. The expert is <em>privileged</em>: it reads the true state of the simulator to decide where to push, which no online collector may do. Its model still trains on frames, positions and actions only, like all the others. We include it as a reference point for what "good data" buys, not as a competitor.</p>
+
+  <h2 id="data">4. What the collected data looks like</h2>
+
+  <p>Before asking which model plans best, it is worth looking at what each one was fed. We read the agent's and the T's positions back out of every fourth recorded frame, by colour, for every run. Nothing here uses the simulator's state.</p>
+
+  <figure class="wide framed">
+    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/maps_poster.jpg" width="1280" height="310" aria-label="Seven heat maps of where the T was in the arena, one per collector and one for the expert, changing as training goes on."><source src="assets/maps.mp4" type="video/mp4"></video>
+    <figcaption><strong>Figure 3. Where the T was, as training goes on.</strong> Each map is the arena in 32 × 32 cells; darker means the T's centre was there more often (same scale in every map, + marks the T's place on the marker). All six collectors start out identical, because all of them start out random and the T just sits wherever an episode put it. Then they part ways. The expert's dataset is fixed, so its map does not change.</figcaption>
+  </figure>
+
+  <p>The plainest summary is how often the T moves at all (Figure 4, left). Random actions never get past 2 % of frames. The three collectors that plan toward goals all level off near 31 %, whatever the goals are. Curiosity climbs to 78 %: once its planner is in charge, the agent is pushing the T most of the time, far more than the expert (34 %), who pushes the T home and stops.</p>
+
+  <figure class="wide">
+    <a href="assets/data.png"><img src="assets/data.png" alt="Two line charts over training: the share of frames in which the T moves, and the median distance of the T from the marker at the end of an episode, one line per collector." width="2240" height="900" loading="lazy"></a>
+    <figcaption><strong>Figure 4. Contact, and where it leads.</strong> Left: the share of frames in which the T moves. Right: how far from the marker the T is when an episode ends (it starts about 320 px away on average). Nobody tells any collector that the marker matters; to them it is paint. The shaded band is the hand-over from random actions to the planner.</figcaption>
+  </figure>
+
+  <p>The right panel of Figure 4 is the one to remember. The expert's episodes end with the T on the marker, by construction: a median 8 px away. Curiosity, which knows nothing about the marker, drags the T toward the middle of the arena anyway and ends a median 132 px from it. A plausible reason is that the middle is where a T can be pushed longest before a wall gets in the way, though we have not tested that. Random goals do the opposite and shove the T outward (456 px), where Figure 3 shows it piling up along the walls. Replayed goals and the agent's goals leave it about as far out as it started.</p>
+
+  <p>So the three kinds of data cover three different parts of the world: the T on the marker, the T around the centre, and the T anywhere but there. We will see each model do well in exactly its own part.</p>
+
+  <figure class="wide framed">
+    <video autoplay loop muted playsinline controls preload="metadata" poster="assets/growing_poster.jpg" width="1222" height="752" aria-label="Two rows of four episodes each: curiosity and agent-written goals after 1,000, 20,000, 45,000 and 90,000 updates."><source src="assets/growing.mp4" type="video/mp4"></video>
+    <figcaption><strong>Figure 5. Growing up.</strong> The median episode (again by T travel, among 12 random ones) at four points of one run, for curiosity and for agent-written goals. At 1,000 updates both are noise. By 20,000 curiosity has found the T and drags it around; the goal planner makes shorter, more deliberate pushes. The planner drives about 2 %, 36 %, 81 % and 90 % of the 25-step slots at these four points.</figcaption>
+  </figure>
+
+  <h2 id="results">5. Results</h2>
+
+  <div class="tiles">
+    <div class="tile"><div class="who"><span class="chip c-random"></span>Random actions</div><div class="big">12.7<small> %</small></div><div class="what">push test. No better than random actions without a model (12.0 %).</div></div>
+    <div class="tile"><div class="who"><span class="chip c-errval"></span>Curiosity</div><div class="big">37.9<small> %</small></div><div class="what">the best self-collected data: 67 % of the way from random to expert.</div></div>
+    <div class="tile"><div class="who"><span class="chip c-expert"></span>Expert (offline)</div><div class="big">50.5<small> %</small></div><div class="what">the reference, from a scripted expert that reads the simulator's state.</div></div>
+  </div>
+
+  <h3 id="main">Every planner beats noise, and curiosity beats every planner</h3>
+
+  <figure class="wide">
+    <a href="assets/curves.png"><img src="assets/curves.png" alt="Two line charts against training updates. Left: push test score, with the expert on top, curiosity best among the online collectors and random actions at the bottom. Right: reach test distance, where all online collectors fall to about 20 px and the expert stays near 67 px." width="2240" height="1000" loading="lazy"></a>
+    <figcaption><strong>Figure 6. The two tests through training.</strong> Left: the push test. The collectors are indistinguishable for the first 10,000 updates, when all of them are still mostly random, and separate as their planners take over. Right: the reach test. Every self-collected model learns to walk the agent to a target within about 20 px. The expert's model does not.</figcaption>
+  </figure>
+
+  <p>On the push test (Figure 6, left) the order is the same in every seed we have. Random data gives 12.7 %. Planning toward goals of any kind roughly doubles that: 25.9 % for random goals, 27.8 %* for replayed goals, 32.0 % for the coding agent's goals. <strong>Curiosity reaches 37.9 %</strong>, and adding curiosity to the agent's goals lands in between (34.1 %*). The expert's model is at 50.5 %.</p>
+
+  <p>Two things about this ranking surprised us. The first is how much a <em>dumb</em> goal buys. Random goals are mostly infeasible (the T cannot be teleported across the arena in 25 steps), and yet aiming at them is enough to have the T moving in 31 % of the frames instead of 2 %. The second is that the most engineered collector does not win. The coding agent writes sensible, increasingly refined goals (<a href="#agent">Section 6</a>), and its model is the best of the goal family, but the collector with no notion of a goal at all ends ahead of it.</p>
+
+  <figure class="wide">
+    <a href="assets/final.png"><img src="assets/final.png" alt="Dot plots of the final scores per seed for each collector: push after 200 actions, push after the first plan, and reach." width="2240" height="780" loading="lazy"></a>
+    <figcaption><strong>Figure 7. Final numbers, seed by seed.</strong> Each dot is one seed. The seeds of one collector sit close together compared with the gaps between collectors, with one exception worth knowing about: the three coding agents wrote three different programs, and their scores spread more than the others' (28.4 to 34.7 %).</figcaption>
+  </figure>
+
+  <div class="table-wrap wide">
+    <table class="results">
+      <thead>
+        <tr><th>How the data is collected</th><th>Seeds</th><th>Push, after 25 actions (%)</th><th>Push, after 200 actions (%)</th><th>Reach (px, lower is better)</th><th>T moving (% of frames)</th><th>Action use</th><th>Agent read-out (R²)</th><th>T read-out (R²)</th></tr>
+      </thead>
+      <tbody>
+      <tr class=ref><td><span class="chip c-expert"></span>Expert demonstrations (offline)</td><td>3</td><td>60.9</td><td>50.5</td><td>66.9</td><td>34</td><td>0.13</td><td>0.78</td><td>0.92</td></tr>
+      <tr><td><span class="chip c-errval"></span>Curiosity</td><td>3</td><td>48.1</td><td class="best">37.9</td><td>20.8</td><td>78</td><td>0.86</td><td>0.89</td><td>0.95</td></tr>
+      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity*</td><td>1</td><td>49.0</td><td>34.1</td><td>18.7</td><td>39</td><td>0.89</td><td>0.91</td><td>0.96</td></tr>
+      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td>3</td><td class="best">49.1</td><td>32.0</td><td>17.1</td><td>30</td><td>0.88</td><td>0.90</td><td>0.96</td></tr>
+      <tr><td><span class="chip c-realgoal"></span>Replayed goals*</td><td>2</td><td>44.0</td><td>27.8</td><td>18.8</td><td>31</td><td>0.87</td><td>0.91</td><td>0.96</td></tr>
+      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td>3</td><td>41.7</td><td>25.9</td><td>20.4</td><td>31</td><td>0.89</td><td>0.92</td><td>0.96</td></tr>
+      <tr><td><span class="chip c-random"></span>Random actions</td><td>3</td><td>25.1</td><td>12.7</td><td class="best">16.3</td><td>2</td><td>0.89</td><td>0.93</td><td>0.92</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">Table 1. Means over the finished seeds of the last three tests (updates 90,000 to 100,000); read-outs at update 100,000; "T moving" over the last 10,000 updates of collection. Bold: best among the self-collected runs. * fewer than three seeds so far.</p>
+
+  <h3 id="steer">The expert's model pushes best and steers worst</h3>
+
+  <p>Now look at the right panel of Figure 6 again. On the reach test, where only the agent has to move, all six self-collected models end between 16.3 and 20.8 px from the target. The expert's model ends 66.9 px away. It is the best pusher and by far the worst walker.</p>
+
+  <figure class="wide">
+    <a href="assets/readouts.png"><img src="assets/readouts.png" alt="Three line charts over training: action use, a linear read-out of the agent's position, and a linear read-out of the T's pose, one line per collector." width="2240" height="860" loading="lazy"></a>
+    <figcaption><strong>Figure 8. What the latents hold.</strong> Left: <em>action use</em> asks whether the model's 25-step prediction gets worse when it is given another episode's actions instead of the true ones (0: it makes no difference, 1: the prediction depends fully on the actions). Middle and right: how well a linear map reads the agent's position and the T's pose from the latent.</figcaption>
+  </figure>
+
+  <p>Figure 8 suggests why. For every self-collected model, swapping in the wrong actions ruins the prediction (action use 0.86 to 0.89). For the expert's model it barely matters: 0.13. Its latents also say less about where the agent is (R² 0.78, against 0.89 or more). Our reading is that in demonstrations the action is redundant. The expert always heads for the T and then for the marker, so the next frame can be guessed from the current one, and a model that can guess without the action has no reason to learn what the action does. The demonstrations also contain almost no plain walking to arbitrary places, which is all the reach test asks for. <strong>The demonstrations show the model where things end up, not what its own hands can do.</strong> A model raised on its own experience, even on pure noise, has no such shortcut, because noise is the one kind of data in which the action is never predictable.</p>
+
+  <p>This is a hypothesis that fits three measurements, not something we have isolated. But it changes how we read the left panel: the expert's lead on the push test comes from a model that is, in a real sense, worse at control.</p>
+
+  <h3 id="stay">Everyone arrives; few stay</h3>
+
+  <p>The push test lets the planner act for 200 steps, a new 25-step plan every time the last one is used up. Nothing tells it when to stop. What happens along the way?</p>
+
+  <figure class="wide">
+    <a href="assets/rollout.png"><img src="assets/rollout.png" alt="Two line charts against the number of actions taken in the push test: overlap with the goal's T, which peaks after the first plan and then steps down at every new plan, and the T's distance to its goal pose, which steps up." width="2240" height="960" loading="lazy"></a>
+    <figcaption><strong>Figure 9. Inside the push test.</strong> Every model does its best work in the first plan. Each later plan (the grid lines) knocks the T a little further from the goal. The dotted grey curve at the bottom is random actions with no model.</figcaption>
+  </figure>
+
+  <p>After the first plan the three best self-collected models are within a point of each other: 49.1 % for the agent's goals, 49.0 %* with curiosity added, 48.1 % for curiosity. The whole difference in the final score is made afterwards. Over the next 175 actions the agent's-goals model gives back 17.1 points and the random-goals model 15.9; the curiosity model gives back 10.1, about the same as the expert's (10.5).</p>
+
+  <p>So <strong>curiosity's advantage is not that it pushes the T to the goal better. It is that it does less damage once the T is there.</strong> A planner with a perfect model would stand still once the scene matched the goal. Ours keep planning, and whenever the model is slightly wrong about what a small move near the T will do, the T gets bumped. One reading is that this is where curiosity's data pays off: it spends most of its time touching the T, so its model has seen very many examples of exactly these small contacts. The model trained on random data shows the opposite extreme. Its first plan roughly halves the T's distance to the goal, and every plan after that pushes the T <em>away</em> again, until it ends farther from the goal than it started.</p>
+
+  <h3 id="lives">A model is good where its data lives</h3>
+
+  <p>The push cases come in four groups of 30, by how much of the marker the goal's T covers (Figure 1). The marker is only paint, and nothing in the score mentions it. Splitting the score by group should therefore show four similar numbers.</p>
+
+  <figure>
+    <a href="assets/groups.png"><img src="assets/groups.png" alt="Line chart of the push score for four groups of test cases, from goals with the T off the marker to goals with the T on the marker. The expert rises, curiosity stays flat and the goal-driven collectors fall." width="1600" height="940" loading="lazy"></a>
+    <figcaption><strong>Figure 10. One test, four kinds of goal.</strong> The same final score as in Figure 7, split by where the goal image puts the T.</figcaption>
+  </figure>
+
+  <p>It does not. The goal-driven models score 36.0 to 46.6 % when the goal's T is off the marker, and collapse to 9.7 to 17.1 % when it sits on it. The expert's model does the reverse: 33.3 % off the marker, 64.6 % on it. On goals away from the marker it is not the best model: every collector that plans beats it. Curiosity is nearly flat, 39.7 and 35.8 %.</p>
+
+  <figure class="wide">
+    <a href="assets/maps.png"><img src="assets/maps.png" alt="Two rows of heat maps of the arena, one column per collector and one for the expert: where the agent was and where the T was during the last 10,000 updates." width="2240" height="790" loading="lazy"></a>
+    <figcaption><strong>Figure 11. Where the agent and the T were, at the end of training.</strong> The last frame of Figure 3, with the agent's map above it. The expert's T lives on the marker. Curiosity's T is concentrated around the centre. The goal-driven collectors' T is spread evenly over the arena, and pushed out to the walls by random goals.</figcaption>
+  </figure>
+
+  <p>Put Figure 10 next to Figure 11 and the pattern reads off directly. Each model plans well toward scenes that resemble its training data. A T lying on the marker hides most of the marker. The T ends an episode within 50 px of the marker in 78 % of the expert's episodes, in 10 % of curiosity's, and in at most 2 % of any goal-driven collector's. The first model has seen that picture constantly, the second fairly often, the others almost never. We did not design the test to find this. It is a reminder that a single test score for a world model is always also a statement about how the test's goals are distributed.</p>
+
+  <h2 id="agent">6. Reading the coding agent's notebook</h2>
+
+  <p>The coding agent is the only collector that leaves a written record of its reasoning, and the record is worth reading. Its job is one function, <code>propose(frame, proprio, info)</code>, which returns a goal scene: where the agent should be and where the T should be. Twenty times during a run it gets a report on the last 5,000 updates of collection (what it asked for, what happened, a sample of episodes), may run its own analysis scripts, edits its code, and writes notes for its next session, which starts with no memory other than those notes. Its brief ends with what it is not given: the simulator's state and any result of evaluating the world model, because "your design must not be tuned on the tests".</p>
+
+  <figure class="wide">
+    <a href="assets/agent.png"><img src="assets/agent.png" alt="Top: the share of goals during which the T moved rises from 34 % to 80 % over twenty rounds. Bottom: a table of the share of goals of eight kinds per round, showing new kinds appearing over time." width="2240" height="1120" loading="lazy"></a>
+    <figcaption><strong>Figure 12. Twenty rounds of one coding agent (seed 42).</strong> Bottom: the kinds of goal its code proposed, in the order it invented them. Top: the share of goals during which the T moved at all.</figcaption>
+  </figure>
+
+  <p>What it did, in its own words (seed 42; <code>v</code> numbers are versions of its code):</p>
+
+  <div class="notebook">
+    <div class="entry"><div class="when"><b>Session 1</b> · update 1,000 · v1</div>
+      <blockquote>Why: random data almost never contains contact; the world model must learn pushing/turning for planning to T poses. Subgoals that put the agent at the T's far side make it travel to / through the T, so even a crude model produces contacts.</blockquote></div>
+    <div class="entry"><div class="when"><b>Round 3</b> · updates 10,000 to 15,000</div>
+      <blockquote>IMPORTANT reading of `reached`: latent distance is dominated by the AGENT position. […] the planner gets the agent there but does not yet push the T to the target</blockquote></div>
+    <div class="entry"><div class="when"><b>Round 5</b> · updates 20,000 to 25,000</div>
+      <blockquote>FAR GOT WORSE, bimodally […] travel &lt;=~600 units is reached (err 20-100); &gt;~620 mostly fails and the agent runs into a CORNER ((22,1001), (1001,22)) and stays stuck for several slots</blockquote></div>
+    <div class="entry"><div class="when"><b>Session 7</b> · update 30,000 · v7</div>
+      <blockquote>"fix_n": near, after push/turn/pushon (40%) or fix (25%): same T target as previous subgoal, agent at the contact correcting the remaining error […] Why: closed-loop correction to a fixed T pose is what planning to a T pose needs, and it gives contact data with deliberate counter-rotation.</blockquote></div>
+    <div class="entry"><div class="when"><b>Session 12</b> · update 55,000 · v12</div>
+      <blockquote>Why: fix plateaued and corrects mostly angle; eval asks for precise T poses, so fresh small combined translation+rotation targets are the missing practice (fix only sees leftovers of pushes).</blockquote></div>
+    <div class="entry"><div class="when"><b>Session 17</b> · update 80,000</div>
+      <blockquote>NO CHANGE […] Why: every label is flat or improving, nudge_m passed its test, pred error still falling. With 4 sessions left, changing the data mix risks more than it can gain; stability is the plan.</blockquote></div>
+    <div class="entry"><div class="when"><b>Session 20</b> · update 95,000 · the last</div>
+      <blockquote>If this ever continues: the remaining gaps are pushes adding unwanted rotation, fix_n stuck at a plateau (~.08), and far contact.</blockquote></div>
+  </div>
+
+  <p>Three things stand out. <strong>First, it behaves like a careful experimenter.</strong> It forms a hypothesis, changes one thing, writes down what to check next time, and checks it. It discovers on its own that the planner cannot make trips longer than about 560 units in one plan and that the agent gets stuck in corners, and it fixes both in version 6 by splitting long trips and adding an "unstick" goal. By its own count, the share of episodes in which the T never moves falls from 78 % under random actions to about 2 %.</p>
+
+  <p><strong>Second, it diagnoses the right problem and cannot solve it from where it stands.</strong> From round 3 on, its notes keep returning to the same residue: the planner brings the agent to the right place, but the T's final pose is off, mostly in rotation. Its answers ("fix", then "nudge") are goals that practise exactly the small corrections which Figure 9 says matter most. They help: its model is the best of the goal family and matches curiosity after the first plan. But its last note lists the same gaps as still open. A goal can ask the planner for a fine correction; whether the data that results contains one depends on a model that cannot make it yet.</p>
+
+  <p><strong>Third, three agents wrote three different programs, with a shared core.</strong> All three found out on their own that long trips fail and split them into waypoints, and all three invented some way of chaining one push into the next. Beyond that they diverge. Seed 42's agent built the corrections above. The agents of seeds 41 and 43 were told only that the green marker is paint with no physical effect; each guessed that it matters anyway ("Likely the test-time target", wrote one) and aimed part of its pushes at it. All three raise contact to a similar level (the T moves during 75 to 80 % of their goals by the end), yet their models' scores differ by more than any other collector's seeds do. Writing the goal generator is itself a noisy step.</p>
+
+  <p>Why does curiosity still come out ahead? We do not know, and we would rather say so than guess confidently. Figure 4 offers one candidate: contact. Goals come with pauses; each goal has an approach, and a goal that is reached leaves nothing to do. Curiosity has no approach phase and no notion of done. In the last 10,000 updates the T is moving in 78 % of curiosity's frames and in 30 % of the agent's. If what the world model lacks is experience of contact, curiosity simply delivers more of it per step.</p>
+
+  <h2 id="takeaways">7. Takeaways</h2>
+
+  <ol class="takeaways">
+    <li><strong>How the data is collected matters more than anything else we varied.</strong> Same model, same budget, same tests: 12.7 % with random actions, 37.9 % with curiosity. Random data leaves the model no better at pushing than acting without a model.</li>
+    <li><strong>An old idea holds up.</strong> Planning toward the model's own expected prediction error, with no goals, no reward and no policy, closes about two-thirds of the gap between random data and expert demonstrations.</li>
+    <li><strong>Any goal is much better than no goal, and a better goal is somewhat better.</strong> Random goals double the push score; goals from the run's own past and goals written by a coding agent add a few points each.</li>
+    <li><strong>Demonstrations are not a free lunch.</strong> The expert's model wins the push test, but it ignores its actions, cannot reach, and is beaten on goals away from where the demonstrations end. Self-collected data produces models that know what their actions do.</li>
+    <li><strong>Getting there is solved earlier than staying there.</strong> All good models reach their best after one plan and lose ground while they keep acting. Most of the differences between collectors are differences in how much they lose.</li>
+    <li><strong>A test score is also a statement about the test's goals.</strong> Split by where the goal lies, the ranking of the collectors changes. Our test happened to be built in four equal groups, which is the only reason we saw it; we would now build every such test that way on purpose.</li>
+  </ol>
+
+  <h2 id="limits">8. What this does not show</h2>
+
+  <ul>
+    <li><strong>One world.</strong> Everything here is PushT in one arena size. In a world with more objects or with dead ends, curiosity could spend its time very differently, and a goal generator could matter more.</li>
+    <li><strong>Few seeds, and three runs still training.</strong> Most collectors have three seeds; replayed goals has 2 and agent goals + curiosity has 1 so far. Differences of a point or two between neighbouring collectors should not be trusted yet.</li>
+    <li><strong>A frozen encoder.</strong> DINOv3 never changes, so nothing here says how collection interacts with learning the representation itself.</li>
+    <li><strong>One planner, one budget.</strong> The tests and the goal-driven collectors share one planner and its settings. A planner that knew when to stop would shrink the losses in Figure 9 and could reorder the collectors.</li>
+    <li><strong>The explanations are readings, not experiments.</strong> We measured that the expert's model ignores actions, that curiosity collects the most contact, and that each model is best on goals resembling its data. We did not intervene on any of these, so the "why" in this post is our best account, not a result.</li>
+    <li><strong>The expert is one script.</strong> A different expert, or demonstrations mixed with self-collected data, could look quite different; mixing is the obvious next experiment.</li>
+  </ul>
+
+  <h2 id="refs">References</h2>
+  <ol class="refs">
+    <li id="ref-lewm">L. Maes, Q. Le Lidec, D. Scieur, Y. LeCun, R. Balestriero. <a href="https://arxiv.org/abs/2603.19312">LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels</a>. arXiv, 2026.</li>
+    <li id="ref-dinowm">G. Zhou, H. Pan, Y. LeCun, L. Pinto. <a href="https://arxiv.org/abs/2411.04983">DINO-WM: World Models on Pre-trained Visual Features enable Zero-shot Planning</a>. arXiv, 2024.</li>
+    <li id="ref-schmidhuber">J. Schmidhuber. A Possibility for Implementing Curiosity and Boredom in Model-Building Neural Controllers. From Animals to Animats, 1991.</li>
+    <li id="ref-icm">D. Pathak, P. Agrawal, A. A. Efros, T. Darrell. <a href="https://arxiv.org/abs/1705.05363">Curiosity-driven Exploration by Self-supervised Prediction</a>. ICML, 2017.</li>
+    <li id="ref-p2e">R. Sekar, O. Rybkin, K. Daniilidis, P. Abbeel, D. Hafner, D. Pathak. <a href="https://arxiv.org/abs/2005.05960">Planning to Explore via Self-Supervised World Models</a>. ICML, 2020.</li>
+    <li id="ref-her">M. Andrychowicz, F. Wolski, A. Ray, et al. <a href="https://arxiv.org/abs/1707.01495">Hindsight Experience Replay</a>. NeurIPS, 2017.</li>
+    <li id="ref-goexplore">A. Ecoffet, J. Huizinga, J. Lehman, K. O. Stanley, J. Clune. <a href="https://arxiv.org/abs/1901.10995">Go-Explore: a New Approach for Hard-Exploration Problems</a>. arXiv, 2019.</li>
+    <li id="ref-lexa">R. Mendonca, O. Rybkin, K. Daniilidis, D. Hafner, D. Pathak. <a href="https://arxiv.org/abs/2110.09514">Discovering and Achieving Goals via World Models</a>. NeurIPS, 2021.</li>
+    <li id="ref-eureka">Y. J. Ma, W. Liang, G. Wang, et al. <a href="https://arxiv.org/abs/2310.12931">Eureka: Human-Level Reward Design via Coding Large Language Models</a>. ICLR, 2024.</li>
+    <li id="ref-voyager">G. Wang, Y. Xie, Y. Jiang, et al. <a href="https://arxiv.org/abs/2305.16291">Voyager: An Open-Ended Embodied Agent with Large Language Models</a>. arXiv, 2023.</li>
+    <li id="ref-dp">C. Chi, Z. Xu, S. Feng, et al. <a href="https://arxiv.org/abs/2303.04137">Diffusion Policy: Visuomotor Policy Learning via Action Diffusion</a>. RSS, 2023.</li>
+    <li id="ref-dinov3">O. Siméoni, H. V. Vo, M. Seitzer, et al. <a href="https://arxiv.org/abs/2508.10104">DINOv3</a>. arXiv, 2025.</li>
+    <li id="ref-jepa">Y. LeCun. <a href="https://openreview.net/forum?id=BZ5a1r-kVsf">A Path Towards Autonomous Machine Intelligence</a>. OpenReview, 2022.</li>
+  </ol>
+
+  <h2 id="cite">Citation</h2>
+  <pre class="bibtex">@misc{zhang2026onlinewm,
+  title  = {Online World Model Training From Experience: Revisiting Intrinsic
+            Motivation and Goal-Conditioned Planning},
+  author = {Zhang, Zheyuan},
+  year   = {2026},
+  month  = {December},
+  url    = {https://zheyuanzhang.me/blog/online-world-model/}
+}</pre>
+
+  <footer class="end">
+    <p>The model is <a href="https://github.com/lucas-maes/le-wm">LeWorldModel</a> with a frozen <a href="https://arxiv.org/abs/2508.10104">DINOv3</a> encoder. Every run used one A100 GPU. Figures and videos were generated from the runs' recorded frames and result files.</p>
+    <p><a href="../../">← Back to the homepage</a></p>
+  </footer>
+
+</article>
+
+</body>
+</html>
