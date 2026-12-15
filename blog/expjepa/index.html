@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="en" data-title-zh="从经验中在线训练世界模型">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,7 +11,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../blog.css?v=6">
+  <link rel="stylesheet" href="../blog.css?v=7">
+  <!-- Two languages: an element with lang="en" has a twin with lang="zh" (two siblings, or two spans inside one
+       element). lang.js sets <html data-lang> before the page is drawn and lang.css hides the other language. -->
+  <link rel="stylesheet" href="../lang.css?v=1">
+  <script src="../lang.js?v=1"></script>
   <link rel="icon" href="data:,">
   <script>
     window.MathJax = {
@@ -25,350 +29,434 @@
 
 <nav class="topbar">
   <a class="home" href="../../">Zheyuan "Brian" Zhang</a>
-  <span class="where"><a class="text-btn" href="../">blog</a><a class="text-btn" href="../../">home</a></span>
+  <span class="where"><span class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></span><a class="text-btn" href="../"><span lang="en">blog</span><span lang="zh">博客</span></a><a class="text-btn" href="../../"><span lang="en">home</span><span lang="zh">主页</span></a></span>
 </nav>
 
 <article class="post">
 
-  <h1>Online World Model Training From Experience
+  <h1 lang="en">Online World Model Training From Experience
     <span class="sub">Rethinking Intrinsic Motivation and Goal-Conditioned Planning</span></h1>
-  <p class="deck">We study how a latent world model can be trained online from its own experience, without rewards, demonstrations or a task. With the model, the training budget and the evaluation held fixed, we compare exploration strategies based on intrinsic motivation and on goal-conditioned planning, including goals written by a coding agent.</p>
-  <p class="byline">Written by <strong>Zheyuan Zhang</strong> · Posted on <time datetime="2026-12-14">December 14, 2026</time> · Last updated on <time datetime="2026-12-15">December 15, 2026</time></p>
+  <h1 lang="zh">从经验中在线训练世界模型
+    <span class="sub">重新思考内在动机与目标条件规划</span></h1>
+  <p class="deck" lang="en">We study how a latent world model can be trained online from its own experience, without rewards, demonstrations or a task. With the model, the training budget and the evaluation held fixed, we compare exploration strategies based on intrinsic motivation and on goal-conditioned planning, including goals written by a coding agent.</p>
+  <p class="deck" lang="zh">我们研究如何让隐空间世界模型在没有奖励、演示和任务的条件下，从自身经验中在线训练。在模型、训练预算和评测保持不变的前提下，我们比较了基于内在动机和基于目标条件规划的探索策略，其中包括由编程智能体编写的目标。</p>
+  <p class="byline" lang="en">Written by <strong>Zheyuan Zhang</strong> · Posted on <time datetime="2026-12-14">December 14, 2026</time> · Last updated on <time datetime="2026-12-15">December 15, 2026</time></p>
+  <p class="byline" lang="zh">作者：<strong>Zheyuan Zhang</strong> · 发布于 <time datetime="2026-12-14">2026 年 12 月 14 日</time> · 最后更新于 <time datetime="2026-12-15">2026 年 12 月 15 日</time></p>
 
   <figure class="framed">
     <video style="--shape: 1.3451" autoplay loop muted playsinline controls preload="metadata" poster="assets/hero_poster.jpg?v=defa709d" width="1224" height="910" aria-label="Six panels, each showing an example episode of one exploration strategy: random actions, random goals, replayed goals, agent-written goals, agent goals with curiosity, and curiosity."><source src="assets/hero.mp4?v=6d6fbcbf" type="video/mp4"></video>
-    <figcaption><strong>Figure 1. An example episode of each exploration strategy, late in training.</strong> The blue disc is the agent and the grey block is the T. The thin line traces the agent and the thick line traces the T.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 1. An example episode of each exploration strategy, late in training.</strong> The blue disc is the agent and the grey block is the T. The thin line traces the agent and the thick line traces the T.</span><span lang="zh"><strong>图 1. 训练后期各探索策略的一个示例回合。</strong>蓝色圆盘是智能体，灰色的是 T 形块。细线为智能体的轨迹，粗线为 T 形块的轨迹。</span></figcaption>
   </figure>
 
   <nav class="toc">
-    <div class="label">Contents</div>
+    <div class="label"><span lang="en">Contents</span><span lang="zh">目录</span></div>
     <ol>
-      <li><a href="#intro">Introduction</a></li>
-      <li><a href="#prelim">Preliminaries</a></li>
-      <li><a href="#method">Online Learning From Experience</a></li>
-      <li><a href="#strategies">Exploration Strategies</a></li>
-      <li><a href="#setup">Experimental Setup</a></li>
-      <li><a href="#results">Results</a></li>
-      <li><a href="#related">Related Work</a></li>
-      <li><a href="#conclusion">Conclusion</a></li>
+      <li><a href="#intro"><span lang="en">Introduction</span><span lang="zh">引言</span></a></li>
+      <li><a href="#prelim"><span lang="en">Preliminaries</span><span lang="zh">预备知识</span></a></li>
+      <li><a href="#method"><span lang="en">Online Learning From Experience</span><span lang="zh">从经验中在线学习</span></a></li>
+      <li><a href="#strategies"><span lang="en">Exploration Strategies</span><span lang="zh">探索策略</span></a></li>
+      <li><a href="#setup"><span lang="en">Experimental Setup</span><span lang="zh">实验设置</span></a></li>
+      <li><a href="#results"><span lang="en">Results</span><span lang="zh">结果</span></a></li>
+      <li><a href="#related"><span lang="en">Related Work</span><span lang="zh">相关工作</span></a></li>
+      <li><a href="#conclusion"><span lang="en">Conclusion</span><span lang="zh">结论</span></a></li>
     </ol>
   </nav>
 
-  <h2 id="intro">1. Introduction</h2>
+  <h2 id="intro"><span lang="en">1. Introduction</span><span lang="zh">1. 引言</span></h2>
 
-  <p>World models that predict in a learned latent space<sup><a href="#ref-jepa">1</a></sup> have become a practical basis for planning from pixels. Given a goal image, a planner searches for the action sequence whose predicted outcome lies closest to the goal in latent space. DINO-WM<sup><a href="#ref-dinowm">2</a></sup> and LeWorldModel (LeWM)<sup><a href="#ref-lewm">3</a></sup> show that such models support zero-shot reaching and object pushing. In both, the model is trained offline on a fixed dataset, which for manipulation consists largely of expert demonstrations.</p>
+  <p lang="en">World models that predict in a learned latent space<sup><a href="#ref-jepa">1</a></sup> have become a practical basis for planning from pixels. Given a goal image, a planner searches for the action sequence whose predicted outcome lies closest to the goal in latent space. DINO-WM<sup><a href="#ref-dinowm">2</a></sup> and LeWorldModel (LeWM)<sup><a href="#ref-lewm">3</a></sup> show that such models support zero-shot reaching and object pushing. In both, the model is trained offline on a fixed dataset, which for manipulation consists largely of expert demonstrations.</p>
+  <p lang="zh">在学习得到的隐空间中进行预测的世界模型<sup><a href="#ref-jepa">1</a></sup>，已成为从像素出发进行规划的实用基础。给定一张目标图像，规划器搜索一个动作序列，使其预测结果在隐空间中与目标最接近。DINO-WM<sup><a href="#ref-dinowm">2</a></sup> 和 LeWorldModel（LeWM）<sup><a href="#ref-lewm">3</a></sup> 表明，这类模型能够零样本地完成到达目标位置和推动物体的任务。两者的模型都是在固定数据集上离线训练的，而在操作任务中，这类数据集主要由专家演示构成。</p>
 
-  <p>This post studies the complementary setting, in which the world model is trained <strong>online from its own experience</strong>. The agent acts in the environment with the model it currently has, its experience enters a replay buffer, and the model is updated from that buffer. There is no reward, no demonstration and no task during training. In this setting the central design choice is the <strong>exploration strategy</strong>, the objective that the agent pursues while it acts, because it determines what the model can learn from. We refer to the resulting framework as <strong>ExpJEPA</strong>, a joint-embedding predictive world model learned from experience.</p>
+  <p lang="en">This post studies the complementary setting, in which the world model is trained <strong>online from its own experience</strong>. The agent acts in the environment with the model it currently has, its experience enters a replay buffer, and the model is updated from that buffer. There is no reward, no demonstration and no task during training. In this setting the central design choice is the <strong>exploration strategy</strong>, the objective that the agent pursues while it acts, because it determines what the model can learn from. We refer to the resulting framework as <strong>ExpJEPA</strong>, a joint-embedding predictive world model learned from experience.</p>
+  <p lang="zh">本文研究与之互补的设定，即世界模型<strong>从自身经验中在线训练</strong>。智能体用当前的模型在环境中行动，所得经验进入回放缓冲区，模型再根据缓冲区更新。训练过程中没有奖励，没有演示，也没有任务。在这一设定下，核心的设计选择是<strong>探索策略</strong>，即智能体行动时所追求的目标函数，因为它决定了模型能够从什么样的经验中学习。我们把由此得到的框架称为 <strong>ExpJEPA</strong>，一种从经验中学习的联合嵌入预测世界模型。</p>
 
-  <p>Two families of exploration objectives have a long history. <em>Intrinsic motivation</em> rewards the agent for transitions that its model predicts poorly.<sup><a href="#ref-schmidhuber">4</a>,<a href="#ref-icm">5</a>,<a href="#ref-p2e">6</a></sup> <em>Goal-conditioned exploration</em> lets the agent set itself goals and attempt to reach them.<sup><a href="#ref-her">7</a>,<a href="#ref-goexplore">8</a>,<a href="#ref-lexa">9</a></sup> Both were developed mainly for agents that train a policy on the exploration objective. We rethink them for JEPA world models, where behaviour results from planning in latent space and no policy is learned, so that the planner optimises the exploration objective directly. For intrinsic motivation we introduce the <em>error value</em>, a critic of future prediction error over candidate actions that the planner maximises (Section 4.2). For goal-conditioned exploration, planning is conditioned on a goal image, and any procedure that produces goal images is therefore an exploration strategy. We study three such procedures: goals sampled at random, goals replayed from the agent's own past, and goals proposed by a program that a coding agent writes and revises during training.</p>
+  <p lang="en">Two families of exploration objectives have a long history. <em>Intrinsic motivation</em> rewards the agent for transitions that its model predicts poorly.<sup><a href="#ref-schmidhuber">4</a>,<a href="#ref-icm">5</a>,<a href="#ref-p2e">6</a></sup> <em>Goal-conditioned exploration</em> lets the agent set itself goals and attempt to reach them.<sup><a href="#ref-her">7</a>,<a href="#ref-goexplore">8</a>,<a href="#ref-lexa">9</a></sup> Both were developed mainly for agents that train a policy on the exploration objective. We rethink them for JEPA world models, where behaviour results from planning in latent space and no policy is learned, so that the planner optimises the exploration objective directly. For intrinsic motivation we introduce the <em>error value</em>, a critic of future prediction error over candidate actions that the planner maximises (Section 4.2). For goal-conditioned exploration, planning is conditioned on a goal image, and any procedure that produces goal images is therefore an exploration strategy. We study three such procedures: goals sampled at random, goals replayed from the agent's own past, and goals proposed by a program that a coding agent writes and revises during training.</p>
+  <p lang="zh">有两类探索目标函数由来已久。<em>内在动机</em>（intrinsic motivation）对模型预测得不好的状态转移给予奖励<sup><a href="#ref-schmidhuber">4</a>,<a href="#ref-icm">5</a>,<a href="#ref-p2e">6</a></sup>。<em>目标条件探索</em>（goal-conditioned exploration）让智能体为自己设定目标并尝试达到<sup><a href="#ref-her">7</a>,<a href="#ref-goexplore">8</a>,<a href="#ref-lexa">9</a></sup>。两者主要是为在探索目标函数上训练策略网络（policy）的智能体而提出的。我们针对 JEPA 世界模型重新思考这两类方法。在 JEPA 世界模型中，行为来自隐空间中的规划，不学习任何策略网络，因此规划器直接优化探索目标函数。对于内在动机，我们提出<em>误差价值</em>（error value），它是一个评论家（critic），对候选动作估计未来的预测误差，并由规划器将其最大化（第 4.2 节）。对于目标条件探索，规划以一张目标图像为条件，因此任何生成目标图像的过程都构成一种探索策略。我们研究三种这样的过程：随机采样的目标，从智能体自身的过去中回放的目标，以及由一个程序提出的目标，该程序由编程智能体在训练过程中编写并不断修改。</p>
 
-  <p>We keep the model, the training budget and the evaluation fixed and vary only the exploration strategy, in a Push-T environment with MuJoCo dynamics. Our main findings are as follows.</p>
+  <p lang="en">We keep the model, the training budget and the evaluation fixed and vary only the exploration strategy, in a Push-T environment with MuJoCo dynamics. Our main findings are as follows.</p>
+  <p lang="zh">我们固定模型、训练预算和评测，只改变探索策略，实验环境是采用 MuJoCo 动力学的 Push-T。主要发现如下。</p>
 
   <ul>
-    <li><strong>Online learning from experience is effective when exploration is directed.</strong> With random actions the model is the weakest on every pushing metric, and at the end of a test episode its goal coverage (12.7 %) is no higher than that of random actions without a model (12.0 %). Directed strategies improve every metric, and on each metric the best online strategy closes about two thirds of the gap to a reference model trained offline on expert demonstrations.</li>
-    <li><strong>Intrinsic motivation and agent-written goals lead on different metrics.</strong> We report the goal coverage after the first plan, at the end of the episode and at its best during the episode. Planning to maximise a learned value of future prediction error keeps the object in motion in 78 % of the frames and yields the highest goal coverage at the end of the episode (37.9 %). Agent-written goals yield the highest best coverage (64.0 %), and the two are level after the first plan (48.1 and 49.1 %).</li>
-    <li><strong>For goal-conditioned planning, the goal distribution matters.</strong> Random goals are almost never reached, replayed goals are reachable, and agent-written goals are reachable and deliberately structured. All three metrics improve in that order (at the end of the episode, 25.9, 27.5 and 32.0 %), and adding the intrinsic objective to agent-written goals raises the goal coverage at the end of the episode further (34.3 %).</li>
+    <li lang="en"><strong>Online learning from experience is effective when exploration is directed.</strong> With random actions the model is the weakest on every pushing metric, and at the end of a test episode its goal coverage (12.7 %) is no higher than that of random actions without a model (12.0 %). Directed strategies improve every metric, and on each metric the best online strategy closes about two thirds of the gap to a reference model trained offline on expert demonstrations.</li>
+    <li lang="zh"><strong>当探索有导向时，从经验中在线学习是有效的。</strong>使用随机动作时，模型在每一项推动指标上都最弱，在测试回合结束时，其目标覆盖率（12.7%）并不高于不使用模型的随机动作（12.0%）。有导向的策略提升了每一项指标，并且在每项指标上，最好的在线策略都把与参照模型之间的差距缩小了约三分之二，该参照模型在专家演示上离线训练。</li>
+    <li lang="en"><strong>Intrinsic motivation and agent-written goals lead on different metrics.</strong> We report the goal coverage after the first plan, at the end of the episode and at its best during the episode. Planning to maximise a learned value of future prediction error keeps the object in motion in 78 % of the frames and yields the highest goal coverage at the end of the episode (37.9 %). Agent-written goals yield the highest best coverage (64.0 %), and the two are level after the first plan (48.1 and 49.1 %).</li>
+    <li lang="zh"><strong>内在动机与智能体编写的目标在不同指标上领先。</strong>我们报告首次规划之后、回合结束时以及回合中最佳的目标覆盖率。以最大化一个学习得到的未来预测误差的价值为目标进行规划，可使物体在 78% 的帧中处于运动状态，并在回合结束时取得最高的目标覆盖率（37.9%）。智能体编写的目标取得最高的最佳覆盖率（64.0%），而两者在首次规划之后持平（48.1% 和 49.1%）。</li>
+    <li lang="en"><strong>For goal-conditioned planning, the goal distribution matters.</strong> Random goals are almost never reached, replayed goals are reachable, and agent-written goals are reachable and deliberately structured. All three metrics improve in that order (at the end of the episode, 25.9, 27.5 and 32.0 %), and adding the intrinsic objective to agent-written goals raises the goal coverage at the end of the episode further (34.3 %).</li>
+    <li lang="zh"><strong>对于目标条件规划，目标的分布至关重要。</strong>随机目标几乎从未被达到，回放目标是可达的，而智能体编写的目标既可达，又有刻意设计的结构。三项指标均按此顺序提高（回合结束时分别为 25.9%、27.5% 和 32.0%），在智能体编写的目标上再加入内在目标函数，可进一步提高回合结束时的目标覆盖率（34.3%）。</li>
   </ul>
 
-  <h2 id="prelim">2. Preliminaries</h2>
+  <h2 id="prelim"><span lang="en">2. Preliminaries</span><span lang="zh">2. 预备知识</span></h2>
 
-  <h3 id="prelim-setting">2.1 Problem setting</h3>
+  <h3 id="prelim-setting"><span lang="en">2.1 Problem setting</span><span lang="zh">2.1 问题设定</span></h3>
 
-  <p>We consider a controlled dynamical system that is observed through images. At step \(t\) the agent receives an image \(o_t\) and applies an action \(a_t \in [-1, 1]^{2}\). No reward is defined. A world model is evaluated by <em>goal-image planning</em>: given the current image and a goal image \(o_g\), it must produce actions that make the scene match the goal.</p>
+  <p lang="en">We consider a controlled dynamical system that is observed through images. At step \(t\) the agent receives an image \(o_t\) and applies an action \(a_t \in [-1, 1]^{2}\). No reward is defined. A world model is evaluated by <em>goal-image planning</em>: given the current image and a goal image \(o_g\), it must produce actions that make the scene match the goal.</p>
+  <p lang="zh">我们考虑一个通过图像观测的受控动力系统。在第 \(t\) 步，智能体接收图像 \(o_t\) 并施加动作 \(a_t \in [-1, 1]^{2}\)。系统中不定义奖励。世界模型通过<em>目标图像规划</em>来评测：给定当前图像和目标图像 \(o_g\)，它必须给出使场景与目标一致的动作。</p>
 
-  <h3 id="prelim-jepa">2.2 Joint-embedding predictive architectures</h3>
+  <h3 id="prelim-jepa"><span lang="en">2.2 Joint-embedding predictive architectures</span><span lang="zh">2.2 联合嵌入预测架构</span></h3>
 
-  <p>A JEPA world model<sup><a href="#ref-jepa">1</a></sup> consists of an encoder \(f_\theta\) that maps an observation to a latent state and a predictor \(p_\phi\) that advances latent states given actions,</p>
+  <p lang="en">A JEPA world model<sup><a href="#ref-jepa">1</a></sup> consists of an encoder \(f_\theta\) that maps an observation to a latent state and a predictor \(p_\phi\) that advances latent states given actions,</p>
+  <p lang="zh">JEPA 世界模型<sup><a href="#ref-jepa">1</a></sup>由编码器 \(f_\theta\) 和预测器 \(p_\phi\) 组成，前者把观测映射为隐状态，后者在给定动作的条件下推进隐状态，</p>
 
   \[ z_t = f_\theta(o_t), \qquad \hat z_{t+1} = p_\phi\big(z_{t-N+1:t},\; a_{t-N+1:t}\big), \tag{1} \]
 
-  <p>where \(N\) is the length of the context. The model is trained so that \(\hat z_{t+1}\) matches \(z_{t+1}\), the encoding of the observation that actually followed. Prediction takes place entirely in latent space and no image is reconstructed, so the latent state may discard detail that does not help prediction. The difficulty is representational collapse: an encoder with constant output attains zero prediction error. Common remedies are a target encoder with a stop-gradient, or an encoder that is pretrained and kept frozen, as in DINO-WM.<sup><a href="#ref-dinowm">2</a></sup></p>
+  <p lang="en">where \(N\) is the length of the context. The model is trained so that \(\hat z_{t+1}\) matches \(z_{t+1}\), the encoding of the observation that actually followed. Prediction takes place entirely in latent space and no image is reconstructed, so the latent state may discard detail that does not help prediction. The difficulty is representational collapse: an encoder with constant output attains zero prediction error. Common remedies are a target encoder with a stop-gradient, or an encoder that is pretrained and kept frozen, as in DINO-WM.<sup><a href="#ref-dinowm">2</a></sup></p>
+  <p lang="zh">其中 \(N\) 为上下文的长度。模型的训练目标是使 \(\hat z_{t+1}\) 与 \(z_{t+1}\) 一致，后者是实际出现的下一个观测的编码。预测完全在隐空间中进行，不重建任何图像，因此隐状态可以舍弃对预测没有帮助的细节。难点在于表征坍缩：输出为常数的编码器可使预测误差为零。常见的补救办法是使用带停止梯度的目标编码器（target encoder），或者像 DINO-WM 那样使用预训练并保持冻结的编码器<sup><a href="#ref-dinowm">2</a></sup>。</p>
 
-  <h3 id="prelim-lewm">2.3 LeWorldModel</h3>
+  <h3 id="prelim-lewm"><span lang="en">2.3 LeWorldModel</span><span lang="zh">2.3 LeWorldModel</span></h3>
 
-  <p>LeWM<sup><a href="#ref-lewm">3</a></sup> trains the encoder and the predictor jointly with two loss terms, without a stop-gradient or a target network. Following LeWM, one model step spans five environment steps: \(o_t\) denotes the frame at the start of model step \(t\), and \(a_t \in \mathbb{R}^{10}\) the block of five actions executed until the next frame. For a training window of \(N + 1\) frames with latent dimension \(d\), the prediction loss is</p>
+  <p lang="en">LeWM<sup><a href="#ref-lewm">3</a></sup> trains the encoder and the predictor jointly with two loss terms, without a stop-gradient or a target network. Following LeWM, one model step spans five environment steps: \(o_t\) denotes the frame at the start of model step \(t\), and \(a_t \in \mathbb{R}^{10}\) the block of five actions executed until the next frame. For a training window of \(N + 1\) frames with latent dimension \(d\), the prediction loss is</p>
+  <p lang="zh">LeWM<sup><a href="#ref-lewm">3</a></sup> 用两个损失项联合训练编码器和预测器，不使用停止梯度，也不使用目标网络。与 LeWM 一致，模型的一步对应环境的五步：\(o_t\) 表示模型第 \(t\) 步开始时的帧，\(a_t \in \mathbb{R}^{10}\) 表示在下一帧之前执行的、由五个动作组成的动作块。对于包含 \(N + 1\) 帧、隐状态维度为 \(d\) 的训练窗口，预测损失为</p>
 
   \[ \mathcal{L}_{\mathrm{pred}} = \frac{1}{N d} \sum_{t=1}^{N} \big\lVert\, p_\phi(z_{1:t},\, a_{1:t}) - z_{t+1} \big\rVert_2^2 , \tag{2} \]
 
-  <p>with gradients flowing through both the prediction and its target. Collapse is prevented by the Sketched Isotropic Gaussian Regulariser (SIGReg), which pushes the distribution of latent states in a batch towards \(\mathcal{N}(0, I_d)\). Matching a \(d\)-dimensional distribution directly is expensive. SIGReg instead projects the \(B\) latent states of a batch onto \(M\) random unit directions \(u_m\) and tests each one-dimensional projection for normality with the Epps–Pulley statistic \(T\), which compares the empirical characteristic function of the projections with that of a standard normal:</p>
+  <p lang="en">with gradients flowing through both the prediction and its target. Collapse is prevented by the Sketched Isotropic Gaussian Regulariser (SIGReg), which pushes the distribution of latent states in a batch towards \(\mathcal{N}(0, I_d)\). Matching a \(d\)-dimensional distribution directly is expensive. SIGReg instead projects the \(B\) latent states of a batch onto \(M\) random unit directions \(u_m\) and tests each one-dimensional projection for normality with the Epps–Pulley statistic \(T\), which compares the empirical characteristic function of the projections with that of a standard normal:</p>
+  <p lang="zh">其中梯度同时流经预测值及其目标值。坍缩由 Sketched Isotropic Gaussian Regulariser（SIGReg）防止，它把一个批次中隐状态的分布推向 \(\mathcal{N}(0, I_d)\)。直接匹配一个 \(d\) 维分布的代价很高。SIGReg 转而把一个批次的 \(B\) 个隐状态投影到 \(M\) 个随机单位方向 \(u_m\) 上，并用 Epps–Pulley 统计量 \(T\) 检验每个一维投影的正态性，该统计量比较投影的经验特征函数与标准正态分布的特征函数：</p>
 
   \[ \begin{gathered} \mathcal{L}_{\mathrm{SIGReg}} = \frac{1}{M} \sum_{m=1}^{M} T\Big( \big\{ u_m^{\top} z^{(b)} \big\}_{b=1}^{B} \Big), \\ T\big(\{x_b\}_{b=1}^{B}\big) = B \int_{-\infty}^{\infty} \bigg|\, \frac{1}{B} \sum_{b=1}^{B} e^{\, i s x_b} - e^{-s^2/2} \bigg|^2 e^{-s^2/2} \, ds . \end{gathered} \tag{3} \]
 
-  <p>The statistic is computed separately for each time step of the window and averaged, and the integral is evaluated by numerical quadrature. The training objective is</p>
+  <p lang="en">The statistic is computed separately for each time step of the window and averaged, and the integral is evaluated by numerical quadrature. The training objective is</p>
+  <p lang="zh">该统计量对窗口中的每个时间步分别计算后取平均，积分用数值积分求得。训练的目标函数为</p>
 
   \[ \mathcal{L}_{\mathrm{LeWM}} = \mathcal{L}_{\mathrm{pred}} + \lambda\, \mathcal{L}_{\mathrm{SIGReg}} . \tag{4} \]
 
-  <p>We use LeWM's settings \(N = 3\), \(d = 192\), \(M = 1024\) and \(\lambda = 0.09\).</p>
+  <p lang="en">We use LeWM's settings \(N = 3\), \(d = 192\), \(M = 1024\) and \(\lambda = 0.09\).</p>
+  <p lang="zh">我们采用 LeWM 的设置：\(N = 3\)、\(d = 192\)、\(M = 1024\) 和 \(\lambda = 0.09\)。</p>
 
-  <h3 id="prelim-planning">2.4 Planning in latent space</h3>
+  <h3 id="prelim-planning"><span lang="en">2.4 Planning in latent space</span><span lang="zh">2.4 隐空间中的规划</span></h3>
 
-  <p>Let \(z_t = f_\theta(o_t)\) be the latent state of the current frame and \(z_g = f_\theta(o_g)\) that of the goal image. A candidate plan is a sequence of \(H\) action blocks \(a_{t:t+H-1}\). Its predicted outcome is obtained by applying the predictor to its own predictions, starting from \(\hat z_t = z_t\), and its cost is the squared latent distance to the goal at the end of the horizon:</p>
+  <p lang="en">Let \(z_t = f_\theta(o_t)\) be the latent state of the current frame and \(z_g = f_\theta(o_g)\) that of the goal image. A candidate plan is a sequence of \(H\) action blocks \(a_{t:t+H-1}\). Its predicted outcome is obtained by applying the predictor to its own predictions, starting from \(\hat z_t = z_t\), and its cost is the squared latent distance to the goal at the end of the horizon:</p>
+  <p lang="zh">设 \(z_t = f_\theta(o_t)\) 为当前帧的隐状态，\(z_g = f_\theta(o_g)\) 为目标图像的隐状态。一个候选规划是由 \(H\) 个动作块组成的序列 \(a_{t:t+H-1}\)。从 \(\hat z_t = z_t\) 出发，把预测器反复作用于它自己的预测，即得到该规划的预测结果，其代价为规划时域末端到目标的隐空间距离的平方：</p>
 
   \[ C_{\mathrm{goal}}\big(a_{t:t+H-1}\big) = \big\lVert\, \hat z_{t+H} - z_g \big\rVert_2^2 . \tag{5} \]
 
-  <p>The cost is minimised with the cross-entropy method (CEM). CEM samples \(J\) plans from a diagonal Gaussian, evaluates them, refits the Gaussian to the \(K\) plans of lowest cost, and repeats this for \(I\) iterations. The final mean is the plan. We use \(H = 5\) blocks (25 environment actions), \(J = 300\), \(K = 30\) and \(I = 30\), and the whole plan is executed before the next one is computed. This planner is used for evaluation and, in the goal-conditioned strategies of Section 4, for acting during training.</p>
+  <p lang="en">The cost is minimised with the cross-entropy method (CEM). CEM samples \(J\) plans from a diagonal Gaussian, evaluates them, refits the Gaussian to the \(K\) plans of lowest cost, and repeats this for \(I\) iterations. The final mean is the plan. We use \(H = 5\) blocks (25 environment actions), \(J = 300\), \(K = 30\) and \(I = 30\), and the whole plan is executed before the next one is computed. This planner is used for evaluation and, in the goal-conditioned strategies of Section 4, for acting during training.</p>
+  <p lang="zh">该代价用交叉熵方法（CEM）最小化。CEM 从一个对角高斯分布中采样 \(J\) 个规划并逐一评估，再用代价最低的 \(K\) 个规划重新拟合该高斯分布，如此重复 \(I\) 轮。最终的均值即为所求的规划。我们取 \(H = 5\) 个动作块（25 个环境动作）、\(J = 300\)、\(K = 30\) 和 \(I = 30\)，并且在整个规划执行完毕之后才计算下一个规划。该规划器用于评测，在第 4 节的目标条件策略中也用于训练期间的行动。</p>
 
-  <h2 id="method">3. Online Learning From Experience</h2>
+  <h2 id="method"><span lang="en">3. Online Learning From Experience</span><span lang="zh">3. 从经验中在线学习</span></h2>
 
   <figure>
     <a href="assets/overview.png?v=e1d0afde"><img src="assets/overview.png?v=e1d0afde" alt="Diagram of a loop: the environment produces frames and actions that enter the experience buffer, batches from the buffer update the world model, the planner uses the model's predictions to choose actions, and the exploration strategy gives the planner its objective." width="2240" height="744" loading="lazy"></a>
-    <figcaption><strong>Figure 2. ExpJEPA.</strong> The agent acts with a planner that uses the current world model, and the world model is updated from the agent's experience. The exploration strategy supplies the planner's objective and is the only component that differs between the compared methods.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 2. ExpJEPA.</strong> The agent acts with a planner that uses the current world model, and the world model is updated from the agent's experience. The exploration strategy supplies the planner's objective and is the only component that differs between the compared methods.</span><span lang="zh"><strong>图 2. ExpJEPA。</strong>智能体借助使用当前世界模型的规划器行动，世界模型则根据智能体的经验更新。探索策略为规划器提供目标函数，也是各对比方法之间唯一不同的组成部分。</span></figcaption>
   </figure>
 
-  <p>ExpJEPA interleaves acting and learning (Figure 2). The agent interacts with the environment in episodes of 200 steps. Every transition is appended to a replay buffer \(\mathcal{D}\) that holds the most recent \(10^6\) steps. After every 128 environment steps, one gradient step on \(\mathcal{L}_{\mathrm{LeWM}}\) is taken on a batch of 128 windows drawn uniformly from \(\mathcal{D}\). Actions are produced by a planner that uses the current model, so the model and the experience shape each other.</p>
+  <p lang="en">ExpJEPA interleaves acting and learning (Figure 2). The agent interacts with the environment in episodes of 200 steps. Every transition is appended to a replay buffer \(\mathcal{D}\) that holds the most recent \(10^6\) steps. After every 128 environment steps, one gradient step on \(\mathcal{L}_{\mathrm{LeWM}}\) is taken on a batch of 128 windows drawn uniformly from \(\mathcal{D}\). Actions are produced by a planner that uses the current model, so the model and the experience shape each other.</p>
+  <p lang="zh">ExpJEPA 交替进行行动与学习（图 2）。智能体以 200 步为一个回合与环境交互。每个状态转移都被追加到回放缓冲区 \(\mathcal{D}\) 中，缓冲区保存最近的 \(10^6\) 步。每经过 128 个环境步，就从 \(\mathcal{D}\) 中均匀抽取由 128 个窗口组成的一个批次，对 \(\mathcal{L}_{\mathrm{LeWM}}\) 做一次梯度更新。动作由使用当前模型的规划器产生，因此模型与经验相互塑造。</p>
 
-  <p>An untrained model cannot support planning, so directed exploration is phased in. Each episode is divided into slots of 25 steps, the length of one plan. At the start of a slot, with probability \(\varepsilon(n)\) the slot is filled with uniformly random actions, and otherwise it is controlled by the exploration strategy. The probability decreases linearly with the number of updates \(n\),</p>
+  <p lang="en">An untrained model cannot support planning, so directed exploration is phased in. Each episode is divided into slots of 25 steps, the length of one plan. At the start of a slot, with probability \(\varepsilon(n)\) the slot is filled with uniformly random actions, and otherwise it is controlled by the exploration strategy. The probability decreases linearly with the number of updates \(n\),</p>
+  <p lang="zh">未经训练的模型无法支持规划，因此有导向的探索是逐步引入的。每个回合被划分为若干长度为 25 步的时段，即一个规划的长度。在每个时段开始时，以概率 \(\varepsilon(n)\) 用均匀随机动作填充该时段，否则由探索策略控制。该概率随更新次数 \(n\) 线性下降，</p>
 
   \[ \varepsilon(n) = 1 - 0.9\, \min\!\big( n / 50{,}000,\; 1 \big), \tag{6} \]
 
-  <p>so that the strategy controls no slot at the start of training and 90 % of the slots from update 50,000 onwards. Algorithm 1 summarises the procedure.</p>
+  <p lang="en">so that the strategy controls no slot at the start of training and 90 % of the slots from update 50,000 onwards. Algorithm 1 summarises the procedure.</p>
+  <p lang="zh">因此在训练开始时探索策略不控制任何时段，而从第 50,000 次更新起控制 90% 的时段。算法 1 概括了整个过程。</p>
 
   <div class="algo">
-    <div class="label">Algorithm 1. ExpJEPA</div>
-    <p>Initialise the world model \((\theta, \phi)\), the replay buffer \(\mathcal{D} \leftarrow \emptyset\) and the update count \(n \leftarrow 0\).</p>
-    <p><b>for</b> each episode <b>do</b></p>
-    <p class="l1"><b>for</b> each slot of 25 steps <b>do</b></p>
-    <p class="l2">With probability \(\varepsilon(n)\), execute uniformly random actions.</p>
-    <p class="l2">Otherwise, execute the actions that the planner finds for the exploration objective under the current model.</p>
-    <p class="l2">Append the observed frames and actions to \(\mathcal{D}\).</p>
-    <p class="l2">After every 128 steps, sample a batch from \(\mathcal{D}\), take one gradient step on \(\mathcal{L}_{\mathrm{LeWM}}\) and set \(n \leftarrow n + 1\).</p>
+    <div class="label"><span lang="en">Algorithm 1. ExpJEPA</span><span lang="zh">算法 1. ExpJEPA</span></div>
+    <p lang="en">Initialise the world model \((\theta, \phi)\), the replay buffer \(\mathcal{D} \leftarrow \emptyset\) and the update count \(n \leftarrow 0\).</p>
+    <p lang="zh">初始化世界模型 \((\theta, \phi)\)、回放缓冲区 \(\mathcal{D} \leftarrow \emptyset\) 和更新次数 \(n \leftarrow 0\)。</p>
+    <p lang="en"><b>for</b> each episode <b>do</b></p>
+    <p lang="zh"><b>for</b> 每个回合 <b>do</b></p>
+    <p class="l1" lang="en"><b>for</b> each slot of 25 steps <b>do</b></p>
+    <p class="l1" lang="zh"><b>for</b> 每个 25 步的时段 <b>do</b></p>
+    <p class="l2" lang="en">With probability \(\varepsilon(n)\), execute uniformly random actions.</p>
+    <p class="l2" lang="zh">以概率 \(\varepsilon(n)\) 执行均匀随机动作。</p>
+    <p class="l2" lang="en">Otherwise, execute the actions that the planner finds for the exploration objective under the current model.</p>
+    <p class="l2" lang="zh">否则，执行规划器在当前模型下针对探索目标函数求得的动作。</p>
+    <p class="l2" lang="en">Append the observed frames and actions to \(\mathcal{D}\).</p>
+    <p class="l2" lang="zh">把观测到的帧和动作追加到 \(\mathcal{D}\) 中。</p>
+    <p class="l2" lang="en">After every 128 steps, sample a batch from \(\mathcal{D}\), take one gradient step on \(\mathcal{L}_{\mathrm{LeWM}}\) and set \(n \leftarrow n + 1\).</p>
+    <p class="l2" lang="zh">每经过 128 步，从 \(\mathcal{D}\) 中采样一个批次，对 \(\mathcal{L}_{\mathrm{LeWM}}\) 做一次梯度更新，并令 \(n \leftarrow n + 1\)。</p>
   </div>
 
-  <h2 id="strategies">4. Exploration Strategies</h2>
+  <h2 id="strategies"><span lang="en">4. Exploration Strategies</span><span lang="zh">4. 探索策略</span></h2>
 
-  <p>An exploration strategy is specified by the objective that the planner optimises in the slots it controls. We compare six strategies (Table 1).</p>
+  <p lang="en">An exploration strategy is specified by the objective that the planner optimises in the slots it controls. We compare six strategies (Table 1).</p>
+  <p lang="zh">一种探索策略由规划器在其所控制的时段内优化的目标函数确定。我们比较六种策略（表 1）。</p>
 
-  <h3 id="s-random">4.1 Random actions</h3>
+  <h3 id="s-random"><span lang="en">4.1 Random actions</span><span lang="zh">4.1 随机动作</span></h3>
 
-  <p>Every action is drawn independently, \(a_t \sim \mathcal{U}\big([-1, 1]^2\big)\). This strategy serves as the baseline within online learning.</p>
+  <p lang="en">Every action is drawn independently, \(a_t \sim \mathcal{U}\big([-1, 1]^2\big)\). This strategy serves as the baseline within online learning.</p>
+  <p lang="zh">每个动作独立采样，\(a_t \sim \mathcal{U}\big([-1, 1]^2\big)\)。该策略是在线学习内部的基线。</p>
 
-  <h3 id="s-curiosity">4.2 Intrinsic motivation</h3>
+  <h3 id="s-curiosity"><span lang="en">4.2 Intrinsic motivation</span><span lang="zh">4.2 内在动机</span></h3>
 
-  <p>The intrinsic objective directs the agent to experience that the model cannot yet predict. The intrinsic reward of a transition is the latent prediction error of the current model,</p>
+  <p lang="en">The intrinsic objective directs the agent to experience that the model cannot yet predict. The intrinsic reward of a transition is the latent prediction error of the current model,</p>
+  <p lang="zh">内在目标函数引导智能体去获取模型尚不能预测的经验。一个状态转移的内在奖励是当前模型在隐空间中的预测误差，</p>
 
   \[ r_t = \frac{1}{d}\, \big\lVert\, p_\phi(z_{t-2:t},\, a_{t-2:t}) - z_{t+1} \big\rVert_2^2 . \tag{7} \]
 
-  <p>This reward is known only after the action has been taken. To select actions, we learn a critic \(Q_\psi\) that estimates the discounted sum of future rewards from a context \(c_t = (z_{t-2:t},\, a_{t-2:t-1})\) of observed latent states and executed actions and a candidate action block \(a_t\):</p>
+  <p lang="en">This reward is known only after the action has been taken. To select actions, we learn a critic \(Q_\psi\) that estimates the discounted sum of future rewards from a context \(c_t = (z_{t-2:t},\, a_{t-2:t-1})\) of observed latent states and executed actions and a candidate action block \(a_t\):</p>
+  <p lang="zh">这一奖励只有在动作执行之后才能得知。为了选择动作，我们学习一个评论家 \(Q_\psi\)，它根据由已观测的隐状态和已执行的动作组成的上下文 \(c_t = (z_{t-2:t},\, a_{t-2:t-1})\) 以及一个候选动作块 \(a_t\)，估计未来奖励的折扣和：</p>
 
   \[ Q_\psi(c_t, a_t) \;\approx\; \mathbb{E}\Big[ \sum_{j \ge 0} \gamma^{\,j}\, r_{t+j} \Big]. \tag{8} \]
 
-  <p>We call this quantity the <em>error value</em>. Because of the discount, the critic also credits actions for the errors they lead to later, such as approaching the object before pushing it. The critic is a small multilayer perceptron and is trained by temporal-difference learning on the same replay batches as the world model,</p>
+  <p lang="en">We call this quantity the <em>error value</em>. Because of the discount, the critic also credits actions for the errors they lead to later, such as approaching the object before pushing it. The critic is a small multilayer perceptron and is trained by temporal-difference learning on the same replay batches as the world model,</p>
+  <p lang="zh">我们把这个量称为<em>误差价值</em>。由于折扣的存在，评论家也会把动作在之后引发的误差归功于该动作，例如在推动物体之前先接近它。评论家是一个小型多层感知机，用时序差分学习在与世界模型相同的回放批次上训练，</p>
 
   \[ \begin{gathered} \mathcal{L}_{Q} = \mathbb{E}_{\mathcal{D}} \Big[ \big( Q_\psi(c_t, a_t) - y_t \big)^2 \Big], \\ y_t = r_t + \gamma\, Q_{\bar\psi}\Big( c_{t+1},\; \arg\max_{a}\, Q_\psi(c_{t+1}, a) \Big), \end{gathered} \tag{9} \]
 
-  <p>where \(\bar\psi\) is a slowly updated copy of \(\psi\), \(\gamma = 0.9\), and the maximisation over \(a\) is carried out with CEM. The world model receives no gradient from the critic. In a slot controlled by this strategy, the agent executes \(a_t = \arg\max_{a} Q_\psi(c_t, a)\) block by block. We refer to this strategy as <strong>Curiosity</strong>.</p>
+  <p lang="en">where \(\bar\psi\) is a slowly updated copy of \(\psi\), \(\gamma = 0.9\), and the maximisation over \(a\) is carried out with CEM. The world model receives no gradient from the critic. In a slot controlled by this strategy, the agent executes \(a_t = \arg\max_{a} Q_\psi(c_t, a)\) block by block. We refer to this strategy as <strong>Curiosity</strong>.</p>
+  <p lang="zh">其中 \(\bar\psi\) 是 \(\psi\) 的一个缓慢更新的副本，\(\gamma = 0.9\)，对 \(a\) 的最大化用 CEM 完成。世界模型不接收来自评论家的梯度。在由该策略控制的时段内，智能体逐块执行 \(a_t = \arg\max_{a} Q_\psi(c_t, a)\)。我们把这一策略称为<strong>好奇心</strong>（Curiosity）。</p>
 
-  <p><strong>Relation to earlier curiosity-driven agents.</strong> The reward of Eq. (7) is the prediction error that Pathak et al.<sup><a href="#ref-icm">5</a></sup> use as curiosity, and it poses the same difficulty: the error of a transition can be measured only after the transition has been executed. Their agent resolves this with an actor-critic method. A critic estimates the future curiosity reward of the current state, and a policy network is trained with it on the rollouts of the current policy. Plan2Explore<sup><a href="#ref-p2e">6</a></sup> replaces the error by the disagreement of an ensemble of one-step models, which can be evaluated for imagined transitions, and likewise trains a policy and a state-value function, inside the world model. The error value differs in three respects.</p>
+  <p lang="en"><strong>Relation to earlier curiosity-driven agents.</strong> The reward of Eq. (7) is the prediction error that Pathak et al.<sup><a href="#ref-icm">5</a></sup> use as curiosity, and it poses the same difficulty: the error of a transition can be measured only after the transition has been executed. Their agent resolves this with an actor-critic method. A critic estimates the future curiosity reward of the current state, and a policy network is trained with it on the rollouts of the current policy. Plan2Explore<sup><a href="#ref-p2e">6</a></sup> replaces the error by the disagreement of an ensemble of one-step models, which can be evaluated for imagined transitions, and likewise trains a policy and a state-value function, inside the world model. The error value differs in three respects.</p>
+  <p lang="zh"><strong>与以往好奇心驱动智能体的关系。</strong>式 (7) 的奖励就是 Pathak 等人<sup><a href="#ref-icm">5</a></sup>用作好奇心的预测误差，它也带来同样的困难：一个状态转移的误差只有在该转移被执行之后才能测得。他们的智能体用演员-评论家（actor-critic）方法解决这一问题。评论家估计当前状态未来的好奇心奖励，策略网络则借助它在当前策略的轨迹上训练。Plan2Explore<sup><a href="#ref-p2e">6</a></sup> 把误差替换为一步模型集成的分歧，后者可以对想象出的状态转移进行计算，并且同样在世界模型内部训练一个策略网络和一个状态价值函数。误差价值在三个方面与它们不同。</p>
 
   <ul>
-    <li><strong>An action value in place of a state value.</strong> The critic scores a candidate action block \(a\) in the context \(c_t\). The planner can therefore compare actions that were never executed, and no policy is trained.</li>
-    <li><strong>Learned from replayed experience.</strong> The critic is trained off-policy on the replay buffer by Eq. (9), and the reward of a replayed transition is recomputed with the current model. The value thus follows the model as it improves.</li>
-    <li><strong>No auxiliary model.</strong> The error is measured in the latent space of the world model that is being trained. Neither a separate feature space nor an ensemble is required.</li>
+    <li lang="en"><strong>An action value in place of a state value.</strong> The critic scores a candidate action block \(a\) in the context \(c_t\). The planner can therefore compare actions that were never executed, and no policy is trained.</li>
+    <li lang="zh"><strong>以动作价值取代状态价值。</strong>评论家在上下文 \(c_t\) 中为候选动作块 \(a\) 打分。因此规划器可以比较从未执行过的动作，也不需要训练策略网络。</li>
+    <li lang="en"><strong>Learned from replayed experience.</strong> The critic is trained off-policy on the replay buffer by Eq. (9), and the reward of a replayed transition is recomputed with the current model. The value thus follows the model as it improves.</li>
+    <li lang="zh"><strong>从回放的经验中学习。</strong>评论家按式 (9) 在回放缓冲区上以离策略（off-policy）的方式训练，被回放的状态转移的奖励用当前模型重新计算。因此这一价值会随着模型的改进而更新。</li>
+    <li lang="en"><strong>No auxiliary model.</strong> The error is measured in the latent space of the world model that is being trained. Neither a separate feature space nor an ensemble is required.</li>
+    <li lang="zh"><strong>无需辅助模型。</strong>误差在正在训练的世界模型的隐空间中度量。既不需要单独的特征空间，也不需要模型集成。</li>
   </ul>
 
-  <h3 id="s-goals">4.3 Goal-conditioned planning</h3>
+  <h3 id="s-goals"><span lang="en">4.3 Goal-conditioned planning</span><span lang="zh">4.3 目标条件规划</span></h3>
 
-  <p>In goal-conditioned planning, a goal generator proposes a goal scene at the start of each controlled slot. A goal scene \(g = (x^{\mathrm{agent}}, x^{\mathrm{T}}, \varphi^{\mathrm{T}})\) specifies a position for the agent and a position and an orientation for the object. A renderer draws the scene as a goal image \(o_g\), and the agent executes the plan that minimises \(C_{\mathrm{goal}}\) of Eq. (5) towards it. The planner is the one used at evaluation. The three variants differ only in the goal generator.</p>
+  <p lang="en">In goal-conditioned planning, a goal generator proposes a goal scene at the start of each controlled slot. A goal scene \(g = (x^{\mathrm{agent}}, x^{\mathrm{T}}, \varphi^{\mathrm{T}})\) specifies a position for the agent and a position and an orientation for the object. A renderer draws the scene as a goal image \(o_g\), and the agent executes the plan that minimises \(C_{\mathrm{goal}}\) of Eq. (5) towards it. The planner is the one used at evaluation. The three variants differ only in the goal generator.</p>
+  <p lang="zh">在目标条件规划中，目标生成器在每个受控时段开始时提出一个目标场景。目标场景 \(g = (x^{\mathrm{agent}}, x^{\mathrm{T}}, \varphi^{\mathrm{T}})\) 指定智能体的位置以及物体的位置和朝向。渲染器把该场景绘制为目标图像 \(o_g\)，智能体执行使式 (5) 的 \(C_{\mathrm{goal}}\) 最小的规划以接近它。所用的规划器与评测时相同。三种变体只在目标生成器上不同。</p>
 
-  <p><strong>Random goals.</strong> The generator samples the agent's position and the object's position and orientation uniformly from the range of initial scenes, independently of the current scene.</p>
+  <p lang="en"><strong>Random goals.</strong> The generator samples the agent's position and the object's position and orientation uniformly from the range of initial scenes, independently of the current scene.</p>
+  <p lang="zh"><strong>随机目标。</strong>生成器在初始场景的取值范围内均匀采样智能体的位置以及物体的位置和朝向，与当前场景无关。</p>
 
-  <p><strong>Replayed goals.</strong> The generator reuses outcomes that the agent has already produced, in the spirit of hindsight relabelling.<sup><a href="#ref-her">7</a></sup> Whenever the object moves during a slot, the scenes before and after the slot are stored as a push \((s, s')\). The scenes are estimated from the frames. To propose a goal, the generator draws 16 stored pushes, transports each to the current scene with the rigid transformation that maps the object's pose in \(s\) onto its current pose, and selects the push whose transported starting position of the agent lies closest to the agent. The goal is the transported outcome \(s'\), a displacement of the object that has occurred before.</p>
+  <p lang="en"><strong>Replayed goals.</strong> The generator reuses outcomes that the agent has already produced, in the spirit of hindsight relabelling.<sup><a href="#ref-her">7</a></sup> Whenever the object moves during a slot, the scenes before and after the slot are stored as a push \((s, s')\). The scenes are estimated from the frames. To propose a goal, the generator draws 16 stored pushes, transports each to the current scene with the rigid transformation that maps the object's pose in \(s\) onto its current pose, and selects the push whose transported starting position of the agent lies closest to the agent. The goal is the transported outcome \(s'\), a displacement of the object that has occurred before.</p>
+  <p lang="zh"><strong>回放目标。</strong>生成器重用智能体已经产生过的结果，思路与事后重标注（hindsight relabelling）相同<sup><a href="#ref-her">7</a></sup>。每当物体在一个时段内发生移动，该时段前后的场景就被存为一次推动 \((s, s')\)。场景由图像帧估计得到。提出目标时，生成器抽取 16 次已存储的推动，用把 \(s\) 中物体的位姿映射到其当前位姿的刚体变换，把每次推动搬移到当前场景，并选择搬移后智能体起始位置离智能体最近的那一次推动。目标即搬移后的结果 \(s'\)，也就是此前出现过的一次物体位移。</p>
 
-  <p><strong>Agent-written goals.</strong> The generator is a Python function, <code>propose(frame, proprio, info)</code>, written by an LLM coding agent (Claude Code). The coding agent is invoked after 1,000 updates and then every 5,000 updates, 20 sessions in total. In each session it receives statistics of the goals proposed since the last session, derived from the frames (for every goal, the latent distance to the goal image before and after the plan, the remaining distance of the agent to its goal position, and whether the object moved), a sample of recorded episodes, and its own notes from earlier sessions. It may analyse this material, revise the function and update its notes. It has no access to the simulator state or to any evaluation result.</p>
+  <p lang="en"><strong>Agent-written goals.</strong> The generator is a Python function, <code>propose(frame, proprio, info)</code>, written by an LLM coding agent (Claude Code). The coding agent is invoked after 1,000 updates and then every 5,000 updates, 20 sessions in total. In each session it receives statistics of the goals proposed since the last session, derived from the frames (for every goal, the latent distance to the goal image before and after the plan, the remaining distance of the agent to its goal position, and whether the object moved), a sample of recorded episodes, and its own notes from earlier sessions. It may analyse this material, revise the function and update its notes. It has no access to the simulator state or to any evaluation result.</p>
+  <p lang="zh"><strong>智能体编写的目标。</strong>生成器是一个 Python 函数 <code>propose(frame, proprio, info)</code>，由一个基于大语言模型的编程智能体（Claude Code）编写。编程智能体在 1,000 次更新之后被调用，此后每 5,000 次更新调用一次，共 20 次会话。在每次会话中，它收到自上次会话以来所提出目标的统计数据，这些数据均由图像帧得出（对每个目标，包括规划前后到目标图像的隐空间距离、智能体到其目标位置的剩余距离，以及物体是否发生移动），还收到一部分记录下来的回合，以及它自己在此前会话中写下的笔记。它可以分析这些材料，修改该函数并更新笔记。它无法访问模拟器状态，也无法获得任何评测结果。</p>
 
-  <h3 id="s-mix">4.4 Agent-written goals with curiosity</h3>
+  <h3 id="s-mix"><span lang="en">4.4 Agent-written goals with curiosity</span><span lang="zh">4.4 智能体编写的目标与好奇心相结合</span></h3>
 
-  <p>The last strategy combines the two objectives. Goals come from an agent-written generator as above, and the planner minimises</p>
+  <p lang="en">The last strategy combines the two objectives. Goals come from an agent-written generator as above, and the planner minimises</p>
+  <p lang="zh">最后一种策略把两种目标函数结合起来。目标同上，来自智能体编写的生成器，规划器最小化</p>
 
   \[ C_{\mathrm{mix}}\big(a_{t:t+H-1}\big) = \widetilde{C}_{\mathrm{goal}}\big(a_{t:t+H-1}\big) - \beta\, \widetilde{Q}_\psi(c_t, a_t), \tag{10} \]
 
-  <p>where the tilde denotes standardisation to zero mean and unit variance over the candidate plans of a CEM iteration, and the weight \(\beta \in [0.05, 1]\) is set for each goal by the agent's program. The critic is trained as in Section 4.2.</p>
+  <p lang="en">where the tilde denotes standardisation to zero mean and unit variance over the candidate plans of a CEM iteration, and the weight \(\beta \in [0.05, 1]\) is set for each goal by the agent's program. The critic is trained as in Section 4.2.</p>
+  <p lang="zh">其中波浪号表示在 CEM 一轮迭代的候选规划上做零均值、单位方差的标准化，权重 \(\beta \in [0.05, 1]\) 由智能体的程序为每个目标设定。评论家的训练方式与第 4.2 节相同。</p>
 
   <div class="table-wrap">
     <table class="results">
       <thead>
-        <tr><th>Strategy</th><th class="text">Planner objective</th><th class="text">Source of goals</th></tr>
+        <tr><th><span lang="en">Strategy</span><span lang="zh">策略</span></th><th class="text"><span lang="en">Planner objective</span><span lang="zh">规划器的目标函数</span></th><th class="text"><span lang="en">Source of goals</span><span lang="zh">目标的来源</span></th></tr>
       </thead>
       <tbody>
-        <tr><td><span class="chip c-random"></span>Random actions</td><td class="text">none</td><td class="text">–</td></tr>
-        <tr><td><span class="chip c-errval"></span>Curiosity</td><td class="text">maximise \(Q_\psi\), Eq. (8)</td><td class="text">–</td></tr>
-        <tr><td><span class="chip c-randgoal"></span>Random goals</td><td class="text">minimise \(C_{\mathrm{goal}}\), Eq. (5)</td><td class="text">uniform over scenes</td></tr>
-        <tr><td><span class="chip c-realgoal"></span>Replayed goals</td><td class="text">minimise \(C_{\mathrm{goal}}\), Eq. (5)</td><td class="text">the agent's past pushes</td></tr>
-        <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td class="text">minimise \(C_{\mathrm{goal}}\), Eq. (5)</td><td class="text">program written by a coding agent</td></tr>
-        <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td class="text">minimise \(C_{\mathrm{mix}}\), Eq. (10)</td><td class="text">program written by a coding agent</td></tr>
+        <tr><td><span class="chip c-random"></span><span lang="en">Random actions</span><span lang="zh">随机动作（Random actions）</span></td><td class="text"><span lang="en">none</span><span lang="zh">无</span></td><td class="text">–</td></tr>
+        <tr><td><span class="chip c-errval"></span><span lang="en">Curiosity</span><span lang="zh">好奇心（Curiosity）</span></td><td class="text"><span lang="en">maximise \(Q_\psi\), Eq. (8)</span><span lang="zh">最大化 \(Q_\psi\)，式 (8)</span></td><td class="text">–</td></tr>
+        <tr><td><span class="chip c-randgoal"></span><span lang="en">Random goals</span><span lang="zh">随机目标（Random goals）</span></td><td class="text"><span lang="en">minimise \(C_{\mathrm{goal}}\), Eq. (5)</span><span lang="zh">最小化 \(C_{\mathrm{goal}}\)，式 (5)</span></td><td class="text"><span lang="en">uniform over scenes</span><span lang="zh">在场景上均匀采样</span></td></tr>
+        <tr><td><span class="chip c-realgoal"></span><span lang="en">Replayed goals</span><span lang="zh">回放目标（Replayed goals）</span></td><td class="text"><span lang="en">minimise \(C_{\mathrm{goal}}\), Eq. (5)</span><span lang="zh">最小化 \(C_{\mathrm{goal}}\)，式 (5)</span></td><td class="text"><span lang="en">the agent's past pushes</span><span lang="zh">智能体过去的推动</span></td></tr>
+        <tr><td><span class="chip c-agent"></span><span lang="en">Agent-written goals</span><span lang="zh">智能体编写的目标（Agent-written goals）</span></td><td class="text"><span lang="en">minimise \(C_{\mathrm{goal}}\), Eq. (5)</span><span lang="zh">最小化 \(C_{\mathrm{goal}}\)，式 (5)</span></td><td class="text"><span lang="en">program written by a coding agent</span><span lang="zh">编程智能体编写的程序</span></td></tr>
+        <tr><td><span class="chip c-agent_errval"></span><span lang="en">Agent goals + curiosity</span><span lang="zh">智能体目标 + 好奇心（Agent goals + curiosity）</span></td><td class="text"><span lang="en">minimise \(C_{\mathrm{mix}}\), Eq. (10)</span><span lang="zh">最小化 \(C_{\mathrm{mix}}\)，式 (10)</span></td><td class="text"><span lang="en">program written by a coding agent</span><span lang="zh">编程智能体编写的程序</span></td></tr>
       </tbody>
     </table>
   </div>
-  <p class="table-note"><strong>Table 1.</strong> The six exploration strategies.</p>
+  <p class="table-note" lang="en"><strong>Table 1.</strong> The six exploration strategies.</p>
+  <p class="table-note" lang="zh"><strong>表 1.</strong> 六种探索策略。括号内为图中使用的英文名称。</p>
 
-  <h2 id="setup">5. Experimental Setup</h2>
+  <h2 id="setup"><span lang="en">5. Experimental Setup</span><span lang="zh">5. 实验设置</span></h2>
 
   <figure>
     <a href="assets/setup.png?v=5e0b8a64"><img src="assets/setup.png?v=5e0b8a64" alt="Left: a frame of the arena with the agent, the T block and the marker labelled. Right: start and goal images of one reach case and four push cases." width="2240" height="820" loading="lazy"></a>
-    <figcaption><strong>Figure 3. Environment and evaluation.</strong> Left: an observation. Right: start and goal images of one Reach case and four Push cases, cropped around the objects. The four Push cases come from the four groups of goals, in which the goal T covers none, less than half, more than half, or all of the marker.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 3. Environment and evaluation.</strong> Left: an observation. Right: start and goal images of one Reach case and four Push cases, cropped around the objects. The four Push cases come from the four groups of goals, in which the goal T covers none, less than half, more than half, or all of the marker.</span><span lang="zh"><strong>图 3. 环境与评测。</strong>左：一帧观测图像。右：一个 Reach 样例和四个 Push 样例的起始图像与目标图像，均围绕物体裁剪。四个 Push 样例分别来自四组目标，在这四组中，目标 T 形块覆盖标记的比例分别为零、不到一半、超过一半和全部。</span></figcaption>
   </figure>
 
-  <p><strong>Environment.</strong> We use Push-T,<sup><a href="#ref-dp">10</a></sup> in which a circular agent pushes a T-shaped block, with rigid-body dynamics simulated in MuJoCo 4<sup><a href="#ref-mujoco">11</a></sup> (version 4.0.1). The arena is bounded by walls and measures 1024 px per side, twice the side of the original task, so that contact with the block is rare under random actions. Observations are 512 × 512 RGB images. An action sets a target displacement of the agent of up to 100 px per axis. Episodes last 200 steps and start from random scenes. A green T-shaped marker is painted at the centre of the arena and has no physical effect (Figure 3).</p>
+  <p lang="en"><strong>Environment.</strong> We use Push-T,<sup><a href="#ref-dp">10</a></sup> in which a circular agent pushes a T-shaped block, with rigid-body dynamics simulated in MuJoCo 4<sup><a href="#ref-mujoco">11</a></sup> (version 4.0.1). The arena is bounded by walls and measures 1024 px per side, twice the side of the original task, so that contact with the block is rare under random actions. Observations are 512 × 512 RGB images. An action sets a target displacement of the agent of up to 100 px per axis. Episodes last 200 steps and start from random scenes. A green T-shaped marker is painted at the centre of the arena and has no physical effect (Figure 3).</p>
+  <p lang="zh"><strong>环境。</strong>我们使用 Push-T<sup><a href="#ref-dp">10</a></sup>，其中一个圆形智能体推动一个 T 形块，刚体动力学由 MuJoCo 4<sup><a href="#ref-mujoco">11</a></sup>（版本 4.0.1）模拟。场地四周有墙，边长为 1024 px，是原任务边长的两倍，因此在随机动作下很少与 T 形块发生接触。观测为 512 × 512 的 RGB 图像。一个动作设定智能体的目标位移，每个坐标轴上最大为 100 px。每个回合持续 200 步，从随机场景开始。场地中央绘有一个绿色的 T 形标记，它没有任何物理作用（图 3）。</p>
 
-  <p><strong>Model and training.</strong> The world model is LeWM with a DINOv3 ViT-B/16 encoder<sup><a href="#ref-dinov3">12</a></sup> that is kept frozen. The encoder \(f_\theta\) thus consists of the frozen backbone, whose class token summarises the image, followed by a trainable projection to the latent state. The predictor, the action encoder and the loss of Eq. (4) are those of LeWM. Each run consists of 100,000 updates with batch size 128, which corresponds to 12.8 million environment steps.</p>
+  <p lang="en"><strong>Model and training.</strong> The world model is LeWM with a DINOv3 ViT-B/16 encoder<sup><a href="#ref-dinov3">12</a></sup> that is kept frozen. The encoder \(f_\theta\) thus consists of the frozen backbone, whose class token summarises the image, followed by a trainable projection to the latent state. The predictor, the action encoder and the loss of Eq. (4) are those of LeWM. Each run consists of 100,000 updates with batch size 128, which corresponds to 12.8 million environment steps.</p>
+  <p lang="zh"><strong>模型与训练。</strong>世界模型是 LeWM，其编码器采用 DINOv3 ViT-B/16 模型<sup><a href="#ref-dinov3">12</a></sup>并保持冻结。因此编码器 \(f_\theta\) 由冻结的主干网络和其后一个可训练的、映射到隐状态的投影组成，主干网络的 class token 概括整幅图像。预测器、动作编码器和式 (4) 的损失均与 LeWM 相同。每次运行包含 100,000 次更新，批大小为 128，对应 1280 万个环境步。</p>
 
-  <p><strong>Evaluation.</strong> Every 5,000 updates the current model is evaluated with the planner of Section 2.4 on two fixed sets of cases (Figure 3). In <em>Reach</em> (100 cases), the goal image differs from the start only in the position of the agent, and the agent has 50 actions. The metric is the remaining distance between the agent and its goal position, which is 162 px before acting. In <em>Push</em> (120 cases), the goal image shows the T in a new pose that resulted from an actual push, so every goal is attainable. The agent has 200 actions, which amounts to eight consecutive plans of 25 actions. We measure the <strong>goal coverage</strong>, the percentage of the goal T's area that the T covers, which is 6.8 % before acting. We report it at three points of the episode.</p>
+  <p lang="en"><strong>Evaluation.</strong> Every 5,000 updates the current model is evaluated with the planner of Section 2.4 on two fixed sets of cases (Figure 3). In <em>Reach</em> (100 cases), the goal image differs from the start only in the position of the agent, and the agent has 50 actions. The metric is the remaining distance between the agent and its goal position, which is 162 px before acting. In <em>Push</em> (120 cases), the goal image shows the T in a new pose that resulted from an actual push, so every goal is attainable. The agent has 200 actions, which amounts to eight consecutive plans of 25 actions. We measure the <strong>goal coverage</strong>, the percentage of the goal T's area that the T covers, which is 6.8 % before acting. We report it at three points of the episode.</p>
+  <p lang="zh"><strong>评测。</strong>每 5,000 次更新，用第 2.4 节的规划器在两组固定的测试样例上评测当前模型（图 3）。在 <em>Reach</em>（100 个样例）中，目标图像与起始图像只在智能体的位置上不同，智能体有 50 个动作可用。指标是智能体与其目标位置之间的剩余距离，行动之前为 162 px。在 <em>Push</em>（120 个样例）中，目标图像显示 T 形块处于一个新的位姿，该位姿由一次实际的推动得到，因此每个目标都是可以达到的。智能体有 200 个动作可用，相当于连续八个各含 25 个动作的规划。我们度量<strong>目标覆盖率</strong>，即目标 T 形块的面积中被 T 形块覆盖的百分比，行动之前为 6.8%。我们在回合的三个时刻报告该指标。</p>
 
   <ul>
-    <li><strong>First plan.</strong> The goal coverage after the first plan has been executed, that is, after 25 actions. It measures the quality of a single plan from the start state.</li>
-    <li><strong>End of episode.</strong> The goal coverage after all 200 actions. The planner has no termination criterion, so this metric additionally requires that planning from states near the goal preserves what earlier plans achieved.</li>
-    <li><strong>Best.</strong> The highest goal coverage attained at any step of the episode. It is an upper bound on the other two and would be attained only by a controller that stops at the right moment.</li>
+    <li lang="en"><strong>First plan.</strong> The goal coverage after the first plan has been executed, that is, after 25 actions. It measures the quality of a single plan from the start state.</li>
+    <li lang="zh"><strong>首次规划（first plan）。</strong>执行完第一个规划之后，即 25 个动作之后的目标覆盖率。它衡量从起始状态出发的单个规划的质量。</li>
+    <li lang="en"><strong>End of episode.</strong> The goal coverage after all 200 actions. The planner has no termination criterion, so this metric additionally requires that planning from states near the goal preserves what earlier plans achieved.</li>
+    <li lang="zh"><strong>回合结束（end of episode）。</strong>全部 200 个动作之后的目标覆盖率。规划器没有终止条件，因此这一指标还要求，从目标附近的状态出发进行规划时，能够保住此前的规划已取得的结果。</li>
+    <li lang="en"><strong>Best.</strong> The highest goal coverage attained at any step of the episode. It is an upper bound on the other two and would be attained only by a controller that stops at the right moment.</li>
+    <li lang="zh"><strong>最佳（best）。</strong>回合中任意一步所达到的最高目标覆盖率。它是另外两项指标的上界，只有能在恰当时刻停下的控制器才能取得这一数值。</li>
   </ul>
 
-  <p>The Push cases are divided equally into four groups by how much of the marker the goal T covers. We report the average of the last three evaluations of a run, and all results are averaged over three runs with different random seeds.</p>
+  <p lang="en">The Push cases are divided equally into four groups by how much of the marker the goal T covers. We report the average of the last three evaluations of a run, and all results are averaged over three runs with different random seeds.</p>
+  <p lang="zh">Push 样例按目标 T 形块覆盖标记的比例平均分为四组。我们报告一次运行最后三次评测的平均值，所有结果均为使用不同随机种子的三次运行的平均。</p>
 
-  <p><strong>Reference.</strong> To put the numbers in context, we also train the same model <em>offline</em> on expert demonstrations, following the data recipe of DINO-WM:<sup><a href="#ref-dinowm">2</a></sup> 18,685 episodes derived from a scripted expert that has access to the simulator state and pushes the T towards the marker. This model does not learn from its own experience and is not one of the compared methods. It appears in tables and figures only as a reference for what a curated dataset achieves with the same model and number of updates.</p>
+  <p lang="en"><strong>Reference.</strong> To put the numbers in context, we also train the same model <em>offline</em> on expert demonstrations, following the data recipe of DINO-WM:<sup><a href="#ref-dinowm">2</a></sup> 18,685 episodes derived from a scripted expert that has access to the simulator state and pushes the T towards the marker. This model does not learn from its own experience and is not one of the compared methods. It appears in tables and figures only as a reference for what a curated dataset achieves with the same model and number of updates.</p>
+  <p lang="zh"><strong>参照。</strong>为了给这些数字提供参照，我们还按照 DINO-WM 的数据方案<sup><a href="#ref-dinowm">2</a></sup>，在专家演示上<em>离线</em>训练同一模型，共 18,685 个回合，来自一个脚本化的专家，它可以访问模拟器状态，并把 T 形块推向标记。该模型不从自身经验中学习，也不属于被比较的方法。它在表和图中仅作为参照出现（图中标为 Offline expert），说明在模型和更新次数相同的情况下，一个精心整理的数据集能够达到的水平。</p>
 
-  <h2 id="results">6. Results</h2>
+  <h2 id="results"><span lang="en">6. Results</span><span lang="zh">6. 结果</span></h2>
 
-  <h3 id="r-main">6.1 Main results</h3>
+  <h3 id="r-main"><span lang="en">6.1 Main results</span><span lang="zh">6.1 主要结果</span></h3>
 
   <div class="table-wrap">
     <table class="results">
       <thead>
-        <tr><th rowspan="2">Method</th><th class="text" rowspan="2">Planner objective during training</th><th class="span" colspan="3">Push: goal coverage (%) ↑</th><th class="num" rowspan="2">Reach: distance (px) ↓</th></tr>
-        <tr><th class="num">first plan</th><th class="num">end of episode</th><th class="num">best</th></tr>
+        <tr><th rowspan="2"><span lang="en">Method</span><span lang="zh">方法</span></th><th class="text" rowspan="2"><span lang="en">Planner objective during training</span><span lang="zh">训练期间规划器的目标函数</span></th><th class="span" colspan="3"><span lang="en">Push: goal coverage (%) ↑</span><span lang="zh">Push：目标覆盖率（%）↑</span></th><th class="num" rowspan="2"><span lang="en">Reach: distance (px) ↓</span><span lang="zh">Reach：距离（px）↓</span></th></tr>
+        <tr><th class="num"><span lang="en">first plan</span><span lang="zh">首次规划</span></th><th class="num"><span lang="en">end of episode</span><span lang="zh">回合结束</span></th><th class="num"><span lang="en">best</span><span lang="zh">最佳</span></th></tr>
       </thead>
       <tbody>
-      <tr class="group"><td colspan="6">Online learning from experience</td></tr>
-      <tr><td><span class="chip c-random"></span>Random actions</td><td class="text">none</td><td>25.1 <span class="sd">± 0.4</span></td><td>12.7 <span class="sd">± 1.1</span></td><td>51.4 <span class="sd">± 1.7</span></td><td class="best">16.3 <span class="sd">± 0.8</span></td></tr>
-      <tr><td><span class="chip c-errval"></span>Curiosity</td><td class="text">error value</td><td>48.1 <span class="sd">± 1.6</span></td><td class="best">37.9 <span class="sd">± 2.1</span></td><td>59.2 <span class="sd">± 0.9</span></td><td>20.8 <span class="sd">± 1.0</span></td></tr>
-      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td class="text">goal image</td><td>41.7 <span class="sd">± 1.0</span></td><td>25.9 <span class="sd">± 1.4</span></td><td>59.2 <span class="sd">± 0.8</span></td><td>20.4 <span class="sd">± 1.2</span></td></tr>
-      <tr><td><span class="chip c-realgoal"></span>Replayed goals</td><td class="text">goal image</td><td>44.7 <span class="sd">± 1.3</span></td><td>27.5 <span class="sd">± 0.5</span></td><td>60.9 <span class="sd">± 1.4</span></td><td>18.9 <span class="sd">± 0.1</span></td></tr>
-      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td class="text">goal image</td><td>49.1 <span class="sd">± 2.4</span></td><td>32.0 <span class="sd">± 3.2</span></td><td class="best">64.0 <span class="sd">± 1.4</span></td><td>17.1 <span class="sd">± 1.2</span></td></tr>
-      <tr><td><span class="chip c-agent_errval"></span>Agent goals + curiosity</td><td class="text">goal image + error value</td><td class="best">49.3 <span class="sd">± 1.4</span></td><td>34.3 <span class="sd">± 2.8</span></td><td>63.8 <span class="sd">± 0.5</span></td><td>17.7 <span class="sd">± 1.0</span></td></tr>
-      <tr class="group"><td colspan="6">Reference, not learned from own experience</td></tr>
-      <tr class="ref"><td>Offline training on expert demonstrations</td><td class="text">–</td><td>60.9 <span class="sd">± 1.1</span></td><td>50.5 <span class="sd">± 0.7</span></td><td>70.0 <span class="sd">± 0.6</span></td><td>66.9 <span class="sd">± 3.5</span></td></tr>
-      <tr class="ref"><td>Random actions without a model</td><td class="text">–</td><td>13.8</td><td>12.0</td><td>20.2</td><td>256</td></tr>
-      <tr class="ref"><td>No movement</td><td class="text">–</td><td>6.8</td><td>6.8</td><td>6.8</td><td>162</td></tr>
+      <tr class="group"><td colspan="6"><span lang="en">Online learning from experience</span><span lang="zh">从经验中在线学习</span></td></tr>
+      <tr><td><span class="chip c-random"></span><span lang="en">Random actions</span><span lang="zh">随机动作</span></td><td class="text"><span lang="en">none</span><span lang="zh">无</span></td><td>25.1 <span class="sd">± 0.4</span></td><td>12.7 <span class="sd">± 1.1</span></td><td>51.4 <span class="sd">± 1.7</span></td><td class="best">16.3 <span class="sd">± 0.8</span></td></tr>
+      <tr><td><span class="chip c-errval"></span><span lang="en">Curiosity</span><span lang="zh">好奇心</span></td><td class="text"><span lang="en">error value</span><span lang="zh">误差价值</span></td><td>48.1 <span class="sd">± 1.6</span></td><td class="best">37.9 <span class="sd">± 2.1</span></td><td>59.2 <span class="sd">± 0.9</span></td><td>20.8 <span class="sd">± 1.0</span></td></tr>
+      <tr><td><span class="chip c-randgoal"></span><span lang="en">Random goals</span><span lang="zh">随机目标</span></td><td class="text"><span lang="en">goal image</span><span lang="zh">目标图像</span></td><td>41.7 <span class="sd">± 1.0</span></td><td>25.9 <span class="sd">± 1.4</span></td><td>59.2 <span class="sd">± 0.8</span></td><td>20.4 <span class="sd">± 1.2</span></td></tr>
+      <tr><td><span class="chip c-realgoal"></span><span lang="en">Replayed goals</span><span lang="zh">回放目标</span></td><td class="text"><span lang="en">goal image</span><span lang="zh">目标图像</span></td><td>44.7 <span class="sd">± 1.3</span></td><td>27.5 <span class="sd">± 0.5</span></td><td>60.9 <span class="sd">± 1.4</span></td><td>18.9 <span class="sd">± 0.1</span></td></tr>
+      <tr><td><span class="chip c-agent"></span><span lang="en">Agent-written goals</span><span lang="zh">智能体编写的目标</span></td><td class="text"><span lang="en">goal image</span><span lang="zh">目标图像</span></td><td>49.1 <span class="sd">± 2.4</span></td><td>32.0 <span class="sd">± 3.2</span></td><td class="best">64.0 <span class="sd">± 1.4</span></td><td>17.1 <span class="sd">± 1.2</span></td></tr>
+      <tr><td><span class="chip c-agent_errval"></span><span lang="en">Agent goals + curiosity</span><span lang="zh">智能体目标 + 好奇心</span></td><td class="text"><span lang="en">goal image + error value</span><span lang="zh">目标图像 + 误差价值</span></td><td class="best">49.3 <span class="sd">± 1.4</span></td><td>34.3 <span class="sd">± 2.8</span></td><td>63.8 <span class="sd">± 0.5</span></td><td>17.7 <span class="sd">± 1.0</span></td></tr>
+      <tr class="group"><td colspan="6"><span lang="en">Reference, not learned from own experience</span><span lang="zh">参照，并非从自身经验中学习</span></td></tr>
+      <tr class="ref"><td><span lang="en">Offline training on expert demonstrations</span><span lang="zh">在专家演示上离线训练</span></td><td class="text">–</td><td>60.9 <span class="sd">± 1.1</span></td><td>50.5 <span class="sd">± 0.7</span></td><td>70.0 <span class="sd">± 0.6</span></td><td>66.9 <span class="sd">± 3.5</span></td></tr>
+      <tr class="ref"><td><span lang="en">Random actions without a model</span><span lang="zh">不使用模型的随机动作</span></td><td class="text">–</td><td>13.8</td><td>12.0</td><td>20.2</td><td>256</td></tr>
+      <tr class="ref"><td><span lang="en">No movement</span><span lang="zh">不移动</span></td><td class="text">–</td><td>6.8</td><td>6.8</td><td>6.8</td><td>162</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="table-note"><strong>Table 2. Main results.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Mean ± standard deviation over three runs. Bold marks the best online method in each column.</p>
+  <p class="table-note" lang="en"><strong>Table 2. Main results.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Mean ± standard deviation over three runs. Bold marks the best online method in each column.</p>
+  <p class="table-note" lang="zh"><strong>表 2. 主要结果。</strong>Push 上首次规划之后、回合结束时和回合中最佳的目标覆盖率，以及 Reach 上的剩余距离。数值为三次运行的均值 ± 标准差。粗体表示每一列中最好的在线方法。</p>
 
   <figure>
     <a href="assets/curves.png?v=9518529a"><img src="assets/curves.png?v=9518529a" alt="Four line charts against training updates. Push after the first plan: curiosity and the two strategies with agent-written goals are highest among the online methods. Push at the end of the episode: curiosity is highest. Push at its best: the two strategies with agent-written goals are highest. Reach: all online methods fall to about 20 px." width="2240" height="750" loading="lazy"></a>
-    <figcaption><strong>Figure 4. Evaluation during training.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Lines show the mean over runs and bands the range across runs. The grey dashed line is the offline expert reference.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 4. Evaluation during training.</strong> Goal coverage on Push after the first plan, at the end of the episode and at its best, and remaining distance on Reach. Lines show the mean over runs and bands the range across runs. The grey dashed line is the offline expert reference.</span><span lang="zh"><strong>图 4. 训练过程中的评测。</strong>Push 上首次规划之后、回合结束时和回合中最佳的目标覆盖率，以及 Reach 上的剩余距离。线表示各次运行的均值，色带表示各次运行之间的范围。灰色虚线为离线专家参照。</span></figcaption>
   </figure>
 
-  <p>Table 2 and Figure 4 give the main comparison. With random actions the model is the weakest on all three Push metrics. At the end of the episode its goal coverage (12.7 %) is no higher than that of random actions executed without a model (12.0 %). Its best coverage (51.4 %) is well above that of random actions (20.2 %), so the planner brings the T partly onto the goal during the episode but does not keep it there. Every directed strategy improves on random actions on every metric.</p>
+  <p lang="en">Table 2 and Figure 4 give the main comparison. With random actions the model is the weakest on all three Push metrics. At the end of the episode its goal coverage (12.7 %) is no higher than that of random actions executed without a model (12.0 %). Its best coverage (51.4 %) is well above that of random actions (20.2 %), so the planner brings the T partly onto the goal during the episode but does not keep it there. Every directed strategy improves on random actions on every metric.</p>
+  <p lang="zh">表 2 和图 4 给出了主要对比。使用随机动作时，模型在三项 Push 指标上都最弱。回合结束时，其目标覆盖率（12.7%）并不高于不使用模型而直接执行的随机动作（12.0%）。其最佳覆盖率（51.4%）则明显高于随机动作（20.2%），可见规划器在回合中曾把 T 形块部分地推到目标上，但没有把它留在那里。每一种有导向的策略在每一项指标上都优于随机动作。</p>
 
-  <p>The ranking of the directed strategies depends on the metric. <em>After the first plan</em>, Curiosity (48.1 %), agent-written goals (49.1 %) and agent goals with curiosity (49.3 %) are level within the variation across runs, and ahead of replayed goals (44.7 %) and random goals (41.7 %). <em>At the end of the episode</em>, Curiosity is the best online method with 37.9 %, followed by agent goals with curiosity (34.3 %), agent-written goals (32.0 %), replayed goals (27.5 %) and random goals (25.9 %). The margins between the first three are comparable to the variation across runs. <em>On the best coverage</em>, the two strategies with agent-written goals lead with 64.0 and 63.8 %, and Curiosity, replayed goals and random goals lie between 59.2 and 60.9 %. These orderings are stable during training (Figure 4). Curiosity leads at the end of the episode at every evaluation from 35,000 updates onwards, and the two strategies with agent-written goals lead on the best coverage from 45,000 updates onwards.</p>
+  <p lang="en">The ranking of the directed strategies depends on the metric. <em>After the first plan</em>, Curiosity (48.1 %), agent-written goals (49.1 %) and agent goals with curiosity (49.3 %) are level within the variation across runs, and ahead of replayed goals (44.7 %) and random goals (41.7 %). <em>At the end of the episode</em>, Curiosity is the best online method with 37.9 %, followed by agent goals with curiosity (34.3 %), agent-written goals (32.0 %), replayed goals (27.5 %) and random goals (25.9 %). The margins between the first three are comparable to the variation across runs. <em>On the best coverage</em>, the two strategies with agent-written goals lead with 64.0 and 63.8 %, and Curiosity, replayed goals and random goals lie between 59.2 and 60.9 %. These orderings are stable during training (Figure 4). Curiosity leads at the end of the episode at every evaluation from 35,000 updates onwards, and the two strategies with agent-written goals lead on the best coverage from 45,000 updates onwards.</p>
+  <p lang="zh">有导向的策略之间的排名取决于指标。<em>首次规划之后</em>，好奇心（48.1%）、智能体编写的目标（49.1%）以及智能体目标 + 好奇心（49.3%）在各次运行间的波动范围内持平，并领先于回放目标（44.7%）和随机目标（41.7%）。<em>回合结束时</em>，好奇心是最好的在线方法，为 37.9%，其后依次是智能体目标 + 好奇心（34.3%）、智能体编写的目标（32.0%）、回放目标（27.5%）和随机目标（25.9%）。前三者之间的差距与各次运行间的波动相当。<em>就最佳覆盖率而言</em>，两种使用智能体编写的目标的策略领先，分别为 64.0% 和 63.8%，好奇心、回放目标和随机目标则在 59.2% 到 60.9% 之间。这些排序在训练过程中是稳定的（图 4）。从第 35,000 次更新起的每一次评测中，好奇心都在回合结束时领先，而从第 45,000 次更新起，两种使用智能体编写的目标的策略都在最佳覆盖率上领先。</p>
 
-  <p>Taken together, the three metrics separate two abilities. Agent-written goals yield the model that brings the T closest to the goal at some point of the episode, and Curiosity yields the model that retains the most of its goal coverage when planning continues. Between the first plan and the end of the episode the goal coverage decreases by 10.1 points for Curiosity and by 17.1 points for agent-written goals (Section 6.4). Adding the intrinsic objective to agent-written goals keeps their best coverage and reduces this decrease to 15.1 points.</p>
+  <p lang="en">Taken together, the three metrics separate two abilities. Agent-written goals yield the model that brings the T closest to the goal at some point of the episode, and Curiosity yields the model that retains the most of its goal coverage when planning continues. Between the first plan and the end of the episode the goal coverage decreases by 10.1 points for Curiosity and by 17.1 points for agent-written goals (Section 6.4). Adding the intrinsic objective to agent-written goals keeps their best coverage and reduces this decrease to 15.1 points.</p>
+  <p lang="zh">综合来看，这三项指标区分出两种能力。智能体编写的目标所得到的模型，能在回合的某个时刻把 T 形块带到离目标最近的位置，而好奇心所得到的模型，在规划继续进行时能保住最多的目标覆盖率。从首次规划到回合结束，好奇心的目标覆盖率下降 10.1 个百分点，智能体编写的目标下降 17.1 个百分点（第 6.4 节）。在智能体编写的目标上加入内在目标函数，可保持其最佳覆盖率，并把这一降幅减小到 15.1 个百分点。</p>
 
-  <p>All online methods solve Reach, with a remaining distance of 16.3 to 20.8 px. The offline expert reference attains the highest goal coverage on all three Push metrics (60.9, 50.5 and 70.0 %) and the largest remaining distance on Reach (66.9 px). On each Push metric the best online strategy closes about two thirds of the gap between random actions and this reference (68, 67 and 68 %), without access to demonstrations or simulator state.</p>
+  <p lang="en">All online methods solve Reach, with a remaining distance of 16.3 to 20.8 px. The offline expert reference attains the highest goal coverage on all three Push metrics (60.9, 50.5 and 70.0 %) and the largest remaining distance on Reach (66.9 px). On each Push metric the best online strategy closes about two thirds of the gap between random actions and this reference (68, 67 and 68 %), without access to demonstrations or simulator state.</p>
+  <p lang="zh">所有在线方法都解决了 Reach，剩余距离为 16.3 到 20.8 px。离线专家参照在三项 Push 指标上都取得最高的目标覆盖率（60.9%、50.5% 和 70.0%），在 Reach 上的剩余距离则最大（66.9 px）。在每项 Push 指标上，最好的在线策略都把随机动作与该参照之间的差距缩小了约三分之二（68%、67% 和 68%），而且无需访问演示或模拟器状态。</p>
 
-  <h3 id="r-experience">6.2 Experience under each strategy</h3>
+  <h3 id="r-experience"><span lang="en">6.2 Experience under each strategy</span><span lang="zh">6.2 各策略下的经验</span></h3>
 
-  <p>The methods differ only in exploration, so differences between the models must originate in their experience. We characterise the experience by where the T is while it is in motion, estimated from the recorded frames (Figure 5).</p>
+  <p lang="en">The methods differ only in exploration, so differences between the models must originate in their experience. We characterise the experience by where the T is while it is in motion, estimated from the recorded frames (Figure 5).</p>
+  <p lang="zh">各方法只在探索上不同，因此模型之间的差异必然源于它们的经验。我们用 T 形块处于运动状态时所在的位置来刻画经验，该位置由记录的图像帧估计得到（图 5）。</p>
 
   <figure>
     <a href="assets/maps.png?v=8f60ae6c"><img src="assets/maps.png?v=8f60ae6c" alt="Seven heat maps of the arena. Random actions: almost empty. Random goals: the T moves mostly along the walls. Replayed goals, agent goals, agent goals with curiosity: even over the arena. Curiosity: concentrated at the centre. Offline expert: concentrated at the marker." width="2240" height="484" loading="lazy"></a>
-    <figcaption><strong>Figure 5. Where the T is while it is in motion.</strong> Each map shows the arena in 32 × 32 cells over the last 10,000 updates. Colour gives the density of frames in which the T moves, relative to a uniform spread of all frames. The percentage is the share of frames in which the T moves, and the cross marks the centre of the marker. The map on the right is the fixed dataset of the offline expert reference.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 5. Where the T is while it is in motion.</strong> Each map shows the arena in 32 × 32 cells over the last 10,000 updates. Colour gives the density of frames in which the T moves, relative to a uniform spread of all frames. The percentage is the share of frames in which the T moves, and the cross marks the centre of the marker. The map on the right is the fixed dataset of the offline expert reference.</span><span lang="zh"><strong>图 5. T 形块处于运动状态时所在的位置。</strong>每幅图把场地划分为 32 × 32 个格子，统计最后 10,000 次更新。颜色表示 T 形块处于运动状态的帧的密度，相对于全部帧均匀分布时的密度。百分比是 T 形块处于运动状态的帧所占的比例，十字标出标记的中心。最右侧的图是离线专家参照的固定数据集。</span></figcaption>
   </figure>
 
-  <p>With random actions the T moves in 2 % of the frames, and in 89 % of the episodes it ends within 50 px of where it started. The model therefore observes almost no object interaction. The goal-conditioned strategies raise the share to about 30 %. Random goals drive the T towards the walls. Their goal poses usually lie far away (Section 6.3), and a push in that direction tends to end at a wall. Replayed and agent-written goals distribute the interaction evenly over the arena. Curiosity keeps the T in motion in 78 % of the frames and concentrates the interaction at the centre of the arena: the T is within 200 px of the marker in 59 % of its frames, against 12 to 21 % for the goal-conditioned strategies.</p>
+  <p lang="en">With random actions the T moves in 2 % of the frames, and in 89 % of the episodes it ends within 50 px of where it started. The model therefore observes almost no object interaction. The goal-conditioned strategies raise the share to about 30 %. Random goals drive the T towards the walls. Their goal poses usually lie far away (Section 6.3), and a push in that direction tends to end at a wall. Replayed and agent-written goals distribute the interaction evenly over the arena. Curiosity keeps the T in motion in 78 % of the frames and concentrates the interaction at the centre of the arena: the T is within 200 px of the marker in 59 % of its frames, against 12 to 21 % for the goal-conditioned strategies.</p>
+  <p lang="zh">使用随机动作时，T 形块在 2% 的帧中处于运动状态，并且在 89% 的回合中，它最终停在距起始位置 50 px 以内。因此模型几乎观察不到与物体的交互。目标条件策略把这一比例提高到约 30%。随机目标把 T 形块推向墙边。它们的目标位姿通常离得很远（第 6.3 节），朝那个方向的推动往往在墙边结束。回放目标和智能体编写的目标使交互均匀地分布在整个场地上。好奇心使 T 形块在 78% 的帧中处于运动状态，并把交互集中在场地中央：T 形块在 59% 的帧中位于距标记 200 px 以内，而目标条件策略为 12% 到 21%。</p>
 
   <figure class="framed">
     <video style="--shape: 4.0506" autoplay loop muted playsinline controls preload="metadata" poster="assets/maps_poster.jpg?v=d8336183" width="1280" height="316" aria-label="Animation of the six maps of Figure 5 over the course of training. All maps start nearly empty and diverge as training proceeds."><source src="assets/maps.mp4?v=1994d54e" type="video/mp4"></video>
-    <figcaption><strong>Figure 6. The maps of Figure 5 over the course of training.</strong> All strategies start from random actions and diverge as the strategy takes control of more slots.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 6. The maps of Figure 5 over the course of training.</strong> All strategies start from random actions and diverge as the strategy takes control of more slots.</span><span lang="zh"><strong>图 6. 图 5 中各图随训练过程的变化。</strong>所有策略都从随机动作开始，随着策略控制的时段增多而逐渐分化。</span></figcaption>
   </figure>
 
   <figure class="framed">
     <video style="--shape: 1.6250" autoplay loop muted playsinline controls preload="metadata" poster="assets/growing_poster.jpg?v=8898e590" width="1222" height="752" aria-label="Example episodes of curiosity and of agent-written goals after 1,000, 20,000, 45,000 and 90,000 updates. Object interaction increases with training."><source src="assets/growing.mp4?v=429c76b6" type="video/mp4"></video>
-    <figcaption><strong>Figure 7. Example episodes at four stages of training,</strong> for Curiosity and for agent-written goals.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 7. Example episodes at four stages of training,</strong> for Curiosity and for agent-written goals.</span><span lang="zh"><strong>图 7. 训练四个阶段的示例回合，</strong>分别对应好奇心和智能体编写的目标。</span></figcaption>
   </figure>
 
-  <h3 id="r-goals">6.3 Goal distributions</h3>
+  <h3 id="r-goals"><span lang="en">6.3 Goal distributions</span><span lang="zh">6.3 目标分布</span></h3>
 
-  <p>The three goal-conditioned strategies differ only in the distribution of goals. Figure 8 shows these distributions relative to the pose of the T at the moment a goal is proposed, and Table 3 relates what a goal asks for to what happens during the plan.</p>
+  <p lang="en">The three goal-conditioned strategies differ only in the distribution of goals. Figure 8 shows these distributions relative to the pose of the T at the moment a goal is proposed, and Table 3 relates what a goal asks for to what happens during the plan.</p>
+  <p lang="zh">三种目标条件策略只在目标的分布上不同。图 8 相对于提出目标时 T 形块的位姿展示了这些分布，表 3 则把目标所要求的变化与规划期间实际发生的变化联系起来。</p>
 
   <figure>
     <a href="assets/goals.png?v=75386daa"><img src="assets/goals.png?v=75386daa" alt="Three panels with the current T at the centre and goal T poses drawn as outlines. Random goals: outlines scattered over the whole panel. Replayed goals: outlines clustered around the current T with varied rotations. Agent goals: outlines clustered tightly around the current T." width="2240" height="796" loading="lazy"></a>
-    <figcaption><strong>Figure 8. Goal distributions.</strong> The grey T at the centre is the current pose of the T. Each outline is the pose of the T in one proposed goal, drawn relative to the current pose, and each dot is the position of the agent in that goal. Each panel shows 90 goals from the last 10,000 updates.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 8. Goal distributions.</strong> The grey T at the centre is the current pose of the T. Each outline is the pose of the T in one proposed goal, drawn relative to the current pose, and each dot is the position of the agent in that goal. Each panel shows 90 goals from the last 10,000 updates.</span><span lang="zh"><strong>图 8. 目标分布。</strong>中央的灰色 T 形块是 T 形块的当前位姿。每个轮廓是一个所提出的目标中 T 形块的位姿，相对于当前位姿绘制，每个圆点是该目标中智能体的位置。每幅图展示最后 10,000 次更新中的 90 个目标。</span></figcaption>
   </figure>
 
   <div class="table-wrap">
     <table class="results">
       <thead>
-        <tr><th>Goal generator</th><th>Requested T displacement (px)</th><th>Requested T rotation (°)</th><th>Achieved T displacement (px)</th><th>T ends closer to its goal pose (%)</th><th>Latent distance remaining (%)</th></tr>
+        <tr><th><span lang="en">Goal generator</span><span lang="zh">目标生成器</span></th><th><span lang="en">Requested T displacement (px)</span><span lang="zh">要求的 T 形块位移（px）</span></th><th><span lang="en">Requested T rotation (°)</span><span lang="zh">要求的 T 形块旋转（°）</span></th><th><span lang="en">Achieved T displacement (px)</span><span lang="zh">实际的 T 形块位移（px）</span></th><th><span lang="en">T ends closer to its goal pose (%)</span><span lang="zh">T 形块最终更接近目标位姿（%）</span></th><th><span lang="en">Latent distance remaining (%)</span><span lang="zh">剩余的隐空间距离（%）</span></th></tr>
       </thead>
       <tbody>
-      <tr><td><span class="chip c-randgoal"></span>Random goals</td><td>464</td><td>92</td><td>27</td><td>24</td><td>87</td></tr>
-      <tr><td><span class="chip c-realgoal"></span>Replayed goals</td><td>47</td><td>20</td><td>28</td><td>62</td><td>16</td></tr>
-      <tr><td><span class="chip c-agent"></span>Agent-written goals</td><td>30</td><td>8</td><td>13</td><td>62</td><td>16</td></tr>
+      <tr><td><span class="chip c-randgoal"></span><span lang="en">Random goals</span><span lang="zh">随机目标</span></td><td>464</td><td>92</td><td>27</td><td>24</td><td>87</td></tr>
+      <tr><td><span class="chip c-realgoal"></span><span lang="en">Replayed goals</span><span lang="zh">回放目标</span></td><td>47</td><td>20</td><td>28</td><td>62</td><td>16</td></tr>
+      <tr><td><span class="chip c-agent"></span><span lang="en">Agent-written goals</span><span lang="zh">智能体编写的目标</span></td><td>30</td><td>8</td><td>13</td><td>62</td><td>16</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="table-note"><strong>Table 3. Goals and their outcomes</strong> over the last 10,000 updates. Displacements, rotations and the remaining latent distance (after the plan, relative to before) are medians over goals.</p>
+  <p class="table-note" lang="en"><strong>Table 3. Goals and their outcomes</strong> over the last 10,000 updates. Displacements, rotations and the remaining latent distance (after the plan, relative to before) are medians over goals.</p>
+  <p class="table-note" lang="zh"><strong>表 3. 目标及其结果，</strong>统计最后 10,000 次更新。位移、旋转和剩余的隐空间距离（规划之后相对于规划之前）均为各目标的中位数。</p>
 
-  <p>Random goals ask the T to move by 464 px and to rotate by 92° within a single plan of 25 actions. The T ends closer to its goal pose in 24 % of the goals, and the latent distance to the goal image decreases by only 13 %. Such goals act as a direction in which to push and are not reached. Replayed goals ask for 47 px and 20°, and the latent distance decreases by 84 %. Agent-written goals are similarly reachable but more structured. They ask for smaller displacements and rotations (30 px and 8°), and 31 % of them leave the T in place and reposition the agent for the next contact (Section 6.5).</p>
+  <p lang="en">Random goals ask the T to move by 464 px and to rotate by 92° within a single plan of 25 actions. The T ends closer to its goal pose in 24 % of the goals, and the latent distance to the goal image decreases by only 13 %. Such goals act as a direction in which to push and are not reached. Replayed goals ask for 47 px and 20°, and the latent distance decreases by 84 %. Agent-written goals are similarly reachable but more structured. They ask for smaller displacements and rotations (30 px and 8°), and 31 % of them leave the T in place and reposition the agent for the next contact (Section 6.5).</p>
+  <p lang="zh">随机目标要求 T 形块在仅含 25 个动作的一个规划内移动 464 px、旋转 92°。在 24% 的目标中，T 形块最终更接近其目标位姿，而到目标图像的隐空间距离仅减小 13%。这样的目标只起到指示推动方向的作用，并未被达到。回放目标要求 47 px 和 20°，隐空间距离减小 84%。智能体编写的目标同样可达，但更有结构。它们要求的位移和旋转更小（30 px 和 8°），其中 31% 的目标让 T 形块留在原地，只调整智能体的位置，为下一次接触做准备（第 6.5 节）。</p>
 
-  <p>On Push (Table 2), random goals are the weakest of the three strategies and agent-written goals the strongest on all three metrics. Reachable goals yield experience in which the planner succeeds in bringing the object to a target pose, which is the behaviour that the evaluation measures. The gain of replayed over random goals is small, however. Replayed goals reproduce the statistics of the agent's past pushes, whereas the agent-written generator shapes them, and the larger gain comes with the latter.</p>
+  <p lang="en">On Push (Table 2), random goals are the weakest of the three strategies and agent-written goals the strongest on all three metrics. Reachable goals yield experience in which the planner succeeds in bringing the object to a target pose, which is the behaviour that the evaluation measures. The gain of replayed over random goals is small, however. Replayed goals reproduce the statistics of the agent's past pushes, whereas the agent-written generator shapes them, and the larger gain comes with the latter.</p>
+  <p lang="zh">在 Push 上（表 2），随机目标在三项指标上都是三种策略中最弱的，智能体编写的目标则是最强的。可达的目标带来这样的经验：规划器成功地把物体带到一个目标位姿，而这正是评测所衡量的行为。不过，回放目标相对于随机目标的提升很小。回放目标复现了智能体过去的推动的统计特性，而智能体编写的生成器则对其加以塑造，更大的提升来自后者。</p>
 
-  <h3 id="r-analysis">6.4 Analysis of the Push evaluation</h3>
+  <h3 id="r-analysis"><span lang="en">6.4 Analysis of the Push evaluation</span><span lang="zh">6.4 Push 评测的分析</span></h3>
 
   <figure>
     <a href="assets/analysis.png?v=ff093ca3"><img src="assets/analysis.png?v=ff093ca3" alt="Left: goal coverage by group of goals. The goal-conditioned methods fall from above 36 % to below 16 % as the goal T moves onto the marker, curiosity stays near 38 %, and the offline expert rises from 33 % to 65 %. Right: goal coverage over the 200 actions of an episode, which peaks after 25 actions for every method and then decreases." width="2240" height="880" loading="lazy"></a>
-    <figcaption><strong>Figure 9. Goal coverage on Push,</strong> (a) at the end of the episode, by the share of the goal T that lies on the marker, and (b) over the 200 actions of a test episode. The grey dashed line is the offline expert reference.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 9. Goal coverage on Push,</strong> (a) at the end of the episode, by the share of the goal T that lies on the marker, and (b) over the 200 actions of a test episode. The grey dashed line is the offline expert reference.</span><span lang="zh"><strong>图 9. Push 上的目标覆盖率，</strong>(a) 回合结束时，按目标 T 形块位于标记上的比例分组，(b) 在测试回合的 200 个动作过程中。灰色虚线为离线专家参照。</span></figcaption>
   </figure>
 
-  <p><strong>Performance depends on where the goal lies.</strong> Figure 9a splits the goal coverage at the end of the episode by the position of the goal T relative to the marker. The goal-conditioned strategies perform best when the goal T lies away from the marker (36.0 to 47.9 %) and worst when it lies on the marker (9.7 to 15.2 %). Curiosity is nearly uniform across the groups (35.8 to 39.7 %). This agrees with Figure 5: Curiosity concentrates its interaction at the centre of the arena, where the marker is. The offline expert reference shows the opposite profile. Its goal coverage is 64.6 % for goals on the marker, where its demonstrations end, and 33.3 % for goals away from it, which is below every directed online strategy.</p>
+  <p lang="en"><strong>Performance depends on where the goal lies.</strong> Figure 9a splits the goal coverage at the end of the episode by the position of the goal T relative to the marker. The goal-conditioned strategies perform best when the goal T lies away from the marker (36.0 to 47.9 %) and worst when it lies on the marker (9.7 to 15.2 %). Curiosity is nearly uniform across the groups (35.8 to 39.7 %). This agrees with Figure 5: Curiosity concentrates its interaction at the centre of the arena, where the marker is. The offline expert reference shows the opposite profile. Its goal coverage is 64.6 % for goals on the marker, where its demonstrations end, and 33.3 % for goals away from it, which is below every directed online strategy.</p>
+  <p lang="zh"><strong>性能取决于目标所在的位置。</strong>图 9a 按目标 T 形块相对于标记的位置，对回合结束时的目标覆盖率进行了划分。目标条件策略在目标 T 形块远离标记时表现最好（36.0% 到 47.9%），在其位于标记上时表现最差（9.7% 到 15.2%）。好奇心在各组之间几乎一致（35.8% 到 39.7%）。这与图 5 相符：好奇心把交互集中在场地中央，也就是标记所在的位置。离线专家参照则呈现相反的特点。对于位于标记上的目标，其目标覆盖率为 64.6%，这正是其演示结束的位置，而对于远离标记的目标则为 33.3%，低于每一种有导向的在线策略。</p>
 
-  <p><strong>Goal coverage peaks after the first plan.</strong> Figure 9b shows the mean goal coverage during a test episode. For every model it is highest after the first plan (41.7 to 49.3 % for the directed online strategies) and decreases with each further plan, by 10.1 to 17.2 points until the end of the episode. This decrease is the difference between the first-plan and the end-of-episode columns of Table 2. The planner has no termination criterion and continues to plan from states that are already close to the goal. The loss is smallest for Curiosity (10.1 points) and amounts to 15.1 to 17.2 points for the strategies that plan towards goals. Since it affects all models, including the offline reference, we attribute it to the accuracy of planning near the goal and not to a particular exploration strategy.</p>
+  <p lang="en"><strong>Goal coverage peaks after the first plan.</strong> Figure 9b shows the mean goal coverage during a test episode. For every model it is highest after the first plan (41.7 to 49.3 % for the directed online strategies) and decreases with each further plan, by 10.1 to 17.2 points until the end of the episode. This decrease is the difference between the first-plan and the end-of-episode columns of Table 2. The planner has no termination criterion and continues to plan from states that are already close to the goal. The loss is smallest for Curiosity (10.1 points) and amounts to 15.1 to 17.2 points for the strategies that plan towards goals. Since it affects all models, including the offline reference, we attribute it to the accuracy of planning near the goal and not to a particular exploration strategy.</p>
+  <p lang="zh"><strong>目标覆盖率在首次规划之后达到峰值。</strong>图 9b 展示了测试回合中的平均目标覆盖率。对每个模型而言，它都在首次规划之后最高（有导向的在线策略为 41.7% 到 49.3%），并随着之后的每一次规划而下降，到回合结束时共下降 10.1 到 17.2 个百分点。这一降幅就是表 2 中首次规划一列与回合结束一列之差。规划器没有终止条件，会从已经接近目标的状态继续规划。好奇心的损失最小（10.1 个百分点），而朝目标规划的各策略的损失为 15.1 到 17.2 个百分点。由于它影响包括离线参照在内的所有模型，我们将其归因于在目标附近规划的精度，而不是某一种特定的探索策略。</p>
 
-  <p><strong>The best coverage is attained at different times.</strong> The best coverage in Table 2 exceeds the peak of the mean curve in Figure 9b because the cases attain their maxima at different steps. For the online strategies the maximum falls within the first plan in 36 to 44 % of the cases and in a later plan otherwise. Later plans thus often improve on the first one, but the improvement is not kept until the end of the episode. The difference between the best coverage and the coverage at the end of the episode, 21.3 to 33.4 points for the directed strategies, bounds what a termination criterion could recover.</p>
+  <p lang="en"><strong>The best coverage is attained at different times.</strong> The best coverage in Table 2 exceeds the peak of the mean curve in Figure 9b because the cases attain their maxima at different steps. For the online strategies the maximum falls within the first plan in 36 to 44 % of the cases and in a later plan otherwise. Later plans thus often improve on the first one, but the improvement is not kept until the end of the episode. The difference between the best coverage and the coverage at the end of the episode, 21.3 to 33.4 points for the directed strategies, bounds what a termination criterion could recover.</p>
+  <p lang="zh"><strong>最佳覆盖率出现在不同的时刻。</strong>表 2 中的最佳覆盖率高于图 9b 中平均曲线的峰值，因为各样例在不同的步上取得其最大值。对在线策略而言，最大值在 36% 到 44% 的样例中出现在首次规划之内，其余则出现在之后的规划中。可见之后的规划往往比首次规划有所改进，但这种改进没有保持到回合结束。最佳覆盖率与回合结束时的覆盖率之差，对有导向的策略为 21.3 到 33.4 个百分点，它给出了终止条件所能挽回的上限。</p>
 
-  <h3 id="r-agent">6.5 Evolution of the agent-written goal generator</h3>
+  <h3 id="r-agent"><span lang="en">6.5 Evolution of the agent-written goal generator</span><span lang="zh">6.5 智能体编写的目标生成器的演变</span></h3>
 
   <figure>
     <a href="assets/agent.png?v=c3227a21"><img src="assets/agent.png?v=c3227a21" alt="Top: the share of goals during which the T moved rises from 34 % to 80 % over twenty sessions. Bottom: heat map of the share of goals of eight types over training, with new types appearing over time." width="2240" height="920" loading="lazy"></a>
-    <figcaption><strong>Figure 10. The goal generator of one run over its 20 sessions.</strong> Top: share of goals during which the T moved. Bottom: composition of the proposed goals by type, in the order in which the types first appear.</figcaption>
+    <figcaption><span lang="en"><strong>Figure 10. The goal generator of one run over its 20 sessions.</strong> Top: share of goals during which the T moved. Bottom: composition of the proposed goals by type, in the order in which the types first appear.</span><span lang="zh"><strong>图 10. 一次运行中目标生成器在 20 次会话中的变化。</strong>上：T 形块发生移动的目标所占的比例。下：所提出的目标按类型的构成，按各类型首次出现的顺序排列。</span></figcaption>
   </figure>
 
-  <p>Figure 10 follows the goal generator that the coding agent wrote in one run. Its first version proposes four types of goals: moving the agent, touching the T, pushing it and turning it. Later sessions add goals that continue a push in the same direction, goals that repeat the previous target pose of the T in order to correct the remaining error, and small combined pushes and turns. The share of goals during which the T moves rises from 34 % to 80 %. The agent's notes document the reasoning behind these revisions:</p>
+  <p lang="en">Figure 10 follows the goal generator that the coding agent wrote in one run. Its first version proposes four types of goals: moving the agent, touching the T, pushing it and turning it. Later sessions add goals that continue a push in the same direction, goals that repeat the previous target pose of the T in order to correct the remaining error, and small combined pushes and turns. The share of goals during which the T moves rises from 34 % to 80 %. The agent's notes document the reasoning behind these revisions:</p>
+  <p lang="zh">图 10 追踪了编程智能体在一次运行中编写的目标生成器。它的第一个版本提出四类目标：移动智能体，触碰 T 形块，推动它，以及转动它。之后的会话增加了沿同一方向继续推动的目标，为修正剩余误差而重复 T 形块上一个目标位姿的目标，以及小幅度的推动与转动的组合。T 形块发生移动的目标所占的比例从 34% 上升到 80%。智能体的笔记记录了这些修改背后的理由（笔记原文为英文，以下为译文）：</p>
 
   <div class="notebook">
-    <div class="entry"><div class="when"><b>Session 1</b> · update 1,000</div>
-      <blockquote>Why: random data almost never contains contact; the world model must learn pushing/turning for planning to T poses. Subgoals that put the agent at the T's far side make it travel to / through the T, so even a crude model produces contacts.</blockquote></div>
-    <div class="entry"><div class="when"><b>Session 7</b> · update 30,000</div>
-      <blockquote>"fix_n": near, after push/turn/pushon (40%) or fix (25%): same T target as previous subgoal, agent at the contact correcting the remaining error […] Why: closed-loop correction to a fixed T pose is what planning to a T pose needs, and it gives contact data with deliberate counter-rotation.</blockquote></div>
+    <div class="entry"><div class="when"><span lang="en"><b>Session 1</b> · update 1,000</span><span lang="zh"><b>第 1 次会话</b> · 第 1,000 次更新</span></div>
+      <blockquote lang="en">Why: random data almost never contains contact; the world model must learn pushing/turning for planning to T poses. Subgoals that put the agent at the T's far side make it travel to / through the T, so even a crude model produces contacts.</blockquote>
+      <blockquote lang="zh">原因：随机数据中几乎没有接触，而世界模型必须学会推动和转动，才能规划到指定的 T 形块位姿。把智能体放到 T 形块远侧的子目标，会让它走向或穿过 T 形块，因此即使是粗糙的模型也能产生接触。</blockquote></div>
+    <div class="entry"><div class="when"><span lang="en"><b>Session 7</b> · update 30,000</span><span lang="zh"><b>第 7 次会话</b> · 第 30,000 次更新</span></div>
+      <blockquote lang="en">"fix_n": near, after push/turn/pushon (40%) or fix (25%): same T target as previous subgoal, agent at the contact correcting the remaining error […] Why: closed-loop correction to a fixed T pose is what planning to a T pose needs, and it gives contact data with deliberate counter-rotation.</blockquote>
+      <blockquote lang="zh">“fix_n”：在近处，接在 push/turn/pushon（40%）或 fix（25%）之后，T 形块的目标与上一个子目标相同，智能体位于接触点处，修正剩余误差 […] 原因：朝固定的 T 形块位姿做闭环修正，正是规划到指定的 T 形块位姿所需要的，而且它能提供带有刻意反向旋转的接触数据。</blockquote></div>
   </div>
 
-  <p>The programs written in the three runs differ in detail and share two elements, the splitting of long movements of the agent into intermediate goals and the chaining of consecutive pushes. In two of the three runs, the program also directs a part of its pushes at the marker, although the coding agent was told only that the marker has no physical effect. Agent-written goals can thus introduce prior knowledge that neither random nor replayed goals contain. Combining them with the intrinsic objective raises the share of frames in which the T moves from 30 to 40 % and the goal coverage at the end of the episode from 32.0 to 34.3 %.</p>
+  <p lang="en">The programs written in the three runs differ in detail and share two elements, the splitting of long movements of the agent into intermediate goals and the chaining of consecutive pushes. In two of the three runs, the program also directs a part of its pushes at the marker, although the coding agent was told only that the marker has no physical effect. Agent-written goals can thus introduce prior knowledge that neither random nor replayed goals contain. Combining them with the intrinsic objective raises the share of frames in which the T moves from 30 to 40 % and the goal coverage at the end of the episode from 32.0 to 34.3 %.</p>
+  <p lang="zh">三次运行中编写的程序在细节上各不相同，但有两个共同的要素，即把智能体的长距离移动拆分为若干中间目标，以及把连续的推动串联起来。在三次运行中的两次里，程序还把一部分推动指向标记，尽管编程智能体只被告知标记没有物理作用。可见智能体编写的目标能够引入随机目标和回放目标都不包含的先验知识。把它们与内在目标函数相结合，使 T 形块处于运动状态的帧所占的比例从 30% 提高到 40%，回合结束时的目标覆盖率从 32.0% 提高到 34.3%。</p>
 
-  <h2 id="related">7. Related Work</h2>
+  <h2 id="related"><span lang="en">7. Related Work</span><span lang="zh">7. 相关工作</span></h2>
 
-  <p><strong>Latent world models for planning.</strong> DINO-WM<sup><a href="#ref-dinowm">2</a></sup> predicts in the feature space of a frozen pretrained encoder, and LeWM<sup><a href="#ref-lewm">3</a></sup> trains the encoder end to end with a Gaussian regulariser. Both are trained offline on fixed datasets. ExpJEPA keeps the model and the planner of LeWM and replaces the fixed dataset with the agent's own experience.</p>
+  <p lang="en"><strong>Latent world models for planning.</strong> DINO-WM<sup><a href="#ref-dinowm">2</a></sup> predicts in the feature space of a frozen pretrained encoder, and LeWM<sup><a href="#ref-lewm">3</a></sup> trains the encoder end to end with a Gaussian regulariser. Both are trained offline on fixed datasets. ExpJEPA keeps the model and the planner of LeWM and replaces the fixed dataset with the agent's own experience.</p>
+  <p lang="zh"><strong>用于规划的隐空间世界模型。</strong>DINO-WM<sup><a href="#ref-dinowm">2</a></sup> 在冻结的预训练编码器的特征空间中进行预测，LeWM<sup><a href="#ref-lewm">3</a></sup> 则借助高斯正则项端到端地训练编码器。两者都在固定数据集上离线训练。ExpJEPA 保留 LeWM 的模型和规划器，并用智能体自身的经验取代固定数据集。</p>
 
-  <p><strong>Intrinsic motivation.</strong> Rewarding an agent for the prediction error of its own model goes back to Schmidhuber.<sup><a href="#ref-schmidhuber">4</a></sup> Pathak et al.<sup><a href="#ref-icm">5</a></sup> compute the error in a learned feature space and train a policy on it with an actor-critic method, and Plan2Explore<sup><a href="#ref-p2e">6</a></sup> trains an exploration policy inside a world model on the disagreement of an ensemble. In both, a state-value critic serves the training of a policy. The error value is an action-value critic of future prediction error that is learned from replayed experience and maximised directly by the planner of a JEPA (Section 4.2).</p>
+  <p lang="en"><strong>Intrinsic motivation.</strong> Rewarding an agent for the prediction error of its own model goes back to Schmidhuber.<sup><a href="#ref-schmidhuber">4</a></sup> Pathak et al.<sup><a href="#ref-icm">5</a></sup> compute the error in a learned feature space and train a policy on it with an actor-critic method, and Plan2Explore<sup><a href="#ref-p2e">6</a></sup> trains an exploration policy inside a world model on the disagreement of an ensemble. In both, a state-value critic serves the training of a policy. The error value is an action-value critic of future prediction error that is learned from replayed experience and maximised directly by the planner of a JEPA (Section 4.2).</p>
+  <p lang="zh"><strong>内在动机。</strong>用智能体自身模型的预测误差来奖励智能体，这一做法可追溯到 Schmidhuber<sup><a href="#ref-schmidhuber">4</a></sup>。Pathak 等人<sup><a href="#ref-icm">5</a></sup>在学习得到的特征空间中计算误差，并用演员-评论家方法在其上训练策略网络，Plan2Explore<sup><a href="#ref-p2e">6</a></sup> 则在世界模型内部，基于模型集成的分歧训练探索用的策略网络。在这两种方法中，状态价值评论家都服务于策略网络的训练。误差价值是关于未来预测误差的动作价值评论家，它从回放的经验中学习，并由 JEPA 的规划器直接最大化（第 4.2 节）。</p>
 
-  <p><strong>Goal-conditioned exploration.</strong> Hindsight experience replay<sup><a href="#ref-her">7</a></sup> relabels achieved outcomes as goals, Go-Explore<sup><a href="#ref-goexplore">8</a></sup> returns to promising states before exploring further, and LEXA<sup><a href="#ref-lexa">9</a></sup> trains an explorer and a goal-reaching policy inside a world model. In ExpJEPA a goal is an image that the latent planner pursues, so the goal distribution is the only design choice.</p>
+  <p lang="en"><strong>Goal-conditioned exploration.</strong> Hindsight experience replay<sup><a href="#ref-her">7</a></sup> relabels achieved outcomes as goals, Go-Explore<sup><a href="#ref-goexplore">8</a></sup> returns to promising states before exploring further, and LEXA<sup><a href="#ref-lexa">9</a></sup> trains an explorer and a goal-reaching policy inside a world model. In ExpJEPA a goal is an image that the latent planner pursues, so the goal distribution is the only design choice.</p>
+  <p lang="zh"><strong>目标条件探索。</strong>事后经验回放（hindsight experience replay）<sup><a href="#ref-her">7</a></sup>把已取得的结果重新标注为目标，Go-Explore<sup><a href="#ref-goexplore">8</a></sup> 先回到有希望的状态再继续探索，LEXA<sup><a href="#ref-lexa">9</a></sup> 在世界模型内部训练一个探索器和一个达成目标的策略网络。在 ExpJEPA 中，目标是一张由隐空间规划器去追求的图像，因此目标分布是唯一的设计选择。</p>
 
-  <p><strong>Foundation models for exploration.</strong> The closest related work is SENSEI.<sup><a href="#ref-sensei">13</a></sup> SENSEI asks a vision-language model to compare pairs of images from an initial exploration dataset by how interesting they are, distils these judgements into a reward function, lets a recurrent state-space world model predict this reward, and trains an exploration policy by model-based reinforcement learning to maximise the semantic reward together with the model's uncertainty. Our use of a foundation model differs in four respects.</p>
+  <p lang="en"><strong>Foundation models for exploration.</strong> The closest related work is SENSEI.<sup><a href="#ref-sensei">13</a></sup> SENSEI asks a vision-language model to compare pairs of images from an initial exploration dataset by how interesting they are, distils these judgements into a reward function, lets a recurrent state-space world model predict this reward, and trains an exploration policy by model-based reinforcement learning to maximise the semantic reward together with the model's uncertainty. Our use of a foundation model differs in four respects.</p>
+  <p lang="zh"><strong>用于探索的基础模型。</strong>与本文最接近的相关工作是 SENSEI<sup><a href="#ref-sensei">13</a></sup>。SENSEI 让视觉-语言模型比较来自初始探索数据集的成对图像，判断哪一张更有趣，把这些判断蒸馏为奖励函数，让循环状态空间世界模型预测该奖励，并通过基于模型的强化学习训练探索用的策略网络，使其同时最大化语义奖励和模型的不确定性。我们对基础模型的使用在四个方面有所不同。</p>
 
   <ul>
-    <li><strong>Role of the foundation model.</strong> In SENSEI the foundation model annotates observations, and its knowledge enters as a scalar reward. In ExpJEPA the foundation model writes a program that proposes explicit goal scenes.</li>
-    <li><strong>Feedback.</strong> SENSEI's reward function is distilled once, from a dataset gathered beforehand. Our coding agent revises its program during training on the basis of statistics of the agent's own experience, so the goal distribution adapts to what the current world model can achieve (Figure 10).</li>
-    <li><strong>Interface to behaviour.</strong> SENSEI requires a reward predictor and a policy that is trained in imagination. In ExpJEPA a goal is an image, the existing latent planner pursues it, and neither a reward model nor a policy is learned.</li>
-    <li><strong>World model and evaluation.</strong> SENSEI builds on a reconstruction-based world model and evaluates it by the interactions that exploration discovers and by how quickly task policies can be learned with it. We train a JEPA and evaluate it by zero-shot planning towards goal images.</li>
+    <li lang="en"><strong>Role of the foundation model.</strong> In SENSEI the foundation model annotates observations, and its knowledge enters as a scalar reward. In ExpJEPA the foundation model writes a program that proposes explicit goal scenes.</li>
+    <li lang="zh"><strong>基础模型的角色。</strong>在 SENSEI 中，基础模型对观测进行标注，其知识以标量奖励的形式进入系统。在 ExpJEPA 中，基础模型编写一个程序，由该程序提出明确的目标场景。</li>
+    <li lang="en"><strong>Feedback.</strong> SENSEI's reward function is distilled once, from a dataset gathered beforehand. Our coding agent revises its program during training on the basis of statistics of the agent's own experience, so the goal distribution adapts to what the current world model can achieve (Figure 10).</li>
+    <li lang="zh"><strong>反馈。</strong>SENSEI 的奖励函数只蒸馏一次，所用的数据集是事先获得的。我们的编程智能体则在训练过程中根据智能体自身经验的统计数据修改其程序，因此目标分布会随当前世界模型的能力而调整（图 10）。</li>
+    <li lang="en"><strong>Interface to behaviour.</strong> SENSEI requires a reward predictor and a policy that is trained in imagination. In ExpJEPA a goal is an image, the existing latent planner pursues it, and neither a reward model nor a policy is learned.</li>
+    <li lang="zh"><strong>与行为的接口。</strong>SENSEI 需要一个奖励预测器和一个在想象中训练的策略网络。在 ExpJEPA 中，目标是一张图像，由已有的隐空间规划器去追求，既不学习奖励模型，也不学习策略网络。</li>
+    <li lang="en"><strong>World model and evaluation.</strong> SENSEI builds on a reconstruction-based world model and evaluates it by the interactions that exploration discovers and by how quickly task policies can be learned with it. We train a JEPA and evaluate it by zero-shot planning towards goal images.</li>
+    <li lang="zh"><strong>世界模型与评测。</strong>SENSEI 建立在基于重建的世界模型之上，并通过探索所发现的交互以及借助它学习任务策略的速度来评测。我们训练的是 JEPA，并通过朝目标图像的零样本规划来评测。</li>
   </ul>
 
-  <p>The findings differ as well. SENSEI reports that semantic guidance improves over exploration by uncertainty alone. In our setting neither is uniformly better: the intrinsic objective leads at the end of an episode, and agent-written goals lead on the best coverage (Section 6.1). Related uses of language models that write code for agents include Eureka,<sup><a href="#ref-eureka">14</a></sup> where the program is a reward function, and Voyager,<sup><a href="#ref-voyager">15</a></sup> where it is a library of skills.</p>
+  <p lang="en">The findings differ as well. SENSEI reports that semantic guidance improves over exploration by uncertainty alone. In our setting neither is uniformly better: the intrinsic objective leads at the end of an episode, and agent-written goals lead on the best coverage (Section 6.1). Related uses of language models that write code for agents include Eureka,<sup><a href="#ref-eureka">14</a></sup> where the program is a reward function, and Voyager,<sup><a href="#ref-voyager">15</a></sup> where it is a library of skills.</p>
+  <p lang="zh">结论也有所不同。SENSEI 报告说，语义引导优于仅依靠不确定性的探索。在我们的设定中，两者都不是全面占优：内在目标函数在回合结束时领先，智能体编写的目标在最佳覆盖率上领先（第 6.1 节）。用语言模型为智能体编写代码的相关工作还包括 Eureka<sup><a href="#ref-eureka">14</a></sup> 和 Voyager<sup><a href="#ref-voyager">15</a></sup>，前者的程序是一个奖励函数，后者的程序是一个技能库。</p>
 
-  <h2 id="conclusion">8. Conclusion</h2>
+  <h2 id="conclusion"><span lang="en">8. Conclusion</span><span lang="zh">8. 结论</span></h2>
 
-  <p>We studied online training of a JEPA world model from the agent's own experience and compared exploration strategies under a fixed model, training budget and evaluation. Directed exploration is necessary: with random actions the model observes almost no object interaction and is the weakest on every metric. An intrinsic objective, a learned value of future prediction error that the planner maximises directly, yields the highest goal coverage at the end of an episode, and goals written and revised by a coding agent yield the highest best coverage. On each metric the best online strategy closes about two thirds of the gap to a reference trained offline on expert demonstrations. For goal-conditioned planning, performance follows the reachability and the structure of the goal distribution, from random goals to replayed goals to goals written and revised by a coding agent, and agent-written goals combine well with the intrinsic objective.</p>
+  <p lang="en">We studied online training of a JEPA world model from the agent's own experience and compared exploration strategies under a fixed model, training budget and evaluation. Directed exploration is necessary: with random actions the model observes almost no object interaction and is the weakest on every metric. An intrinsic objective, a learned value of future prediction error that the planner maximises directly, yields the highest goal coverage at the end of an episode, and goals written and revised by a coding agent yield the highest best coverage. On each metric the best online strategy closes about two thirds of the gap to a reference trained offline on expert demonstrations. For goal-conditioned planning, performance follows the reachability and the structure of the goal distribution, from random goals to replayed goals to goals written and revised by a coding agent, and agent-written goals combine well with the intrinsic objective.</p>
+  <p lang="zh">我们研究了 JEPA 世界模型从智能体自身经验中的在线训练，并在固定的模型、训练预算和评测下比较了多种探索策略。有导向的探索是必要的：使用随机动作时，模型几乎观察不到与物体的交互，在每一项指标上都最弱。内在目标函数，即由规划器直接最大化的、学习得到的未来预测误差的价值，在回合结束时取得最高的目标覆盖率，而由编程智能体编写并不断修改的目标取得最高的最佳覆盖率。在每项指标上，最好的在线策略都把与参照模型之间的差距缩小了约三分之二，该参照模型在专家演示上离线训练。对于目标条件规划，性能随目标分布的可达性和结构而提高，从随机目标到回放目标，再到由编程智能体编写并不断修改的目标，并且智能体编写的目标能与内在目标函数很好地结合。</p>
 
-  <p>The analysis also identifies what remains open. All models lose goal coverage when planning continues near the goal, and the goal-conditioned strategies gather little experience at the centre of the arena, where Curiosity concentrates. Extending ExpJEPA to more environments, and ultimately to real-world robotic manipulation, is the natural next step.</p>
+  <p lang="en">The analysis also identifies what remains open. All models lose goal coverage when planning continues near the goal, and the goal-conditioned strategies gather little experience at the centre of the arena, where Curiosity concentrates. Extending ExpJEPA to more environments, and ultimately to real-world robotic manipulation, is the natural next step.</p>
+  <p lang="zh">分析也指出了尚未解决的问题。当规划在目标附近继续进行时，所有模型的目标覆盖率都会下降，而且目标条件策略在场地中央获得的经验很少，好奇心的经验则集中在那里。把 ExpJEPA 扩展到更多环境，并最终扩展到真实世界中的机器人操作，是自然的下一步。</p>
 
-  <h2 id="refs">References</h2>
+  <h2 id="refs"><span lang="en">References</span><span lang="zh">参考文献</span></h2>
   <ol class="refs">
     <li id="ref-jepa">Y. LeCun. <a href="https://openreview.net/forum?id=BZ5a1r-kVsf">A Path Towards Autonomous Machine Intelligence</a>. OpenReview, 2022.</li>
     <li id="ref-dinowm">G. Zhou, H. Pan, Y. LeCun, L. Pinto. <a href="https://arxiv.org/abs/2411.04983">DINO-WM: World Models on Pre-trained Visual Features enable Zero-shot Planning</a>. arXiv, 2024.</li>
@@ -387,7 +475,7 @@
     <li id="ref-voyager">G. Wang, Y. Xie, Y. Jiang, et al. <a href="https://arxiv.org/abs/2305.16291">Voyager: An Open-Ended Embodied Agent with Large Language Models</a>. arXiv, 2023.</li>
   </ol>
 
-  <h2 id="cite">Citation</h2>
+  <h2 id="cite"><span lang="en">Citation</span><span lang="zh">引用</span></h2>
   <pre class="bibtex">@misc{zhang2026expjepa,
   title  = {Online World Model Training From Experience: Rethinking Intrinsic
             Motivation and Goal-Conditioned Planning},
@@ -398,7 +486,8 @@
 }</pre>
 
   <footer class="end">
-    <p><a href="../">← All posts</a> · <a href="../../">Home</a></p>
+    <p lang="en"><a href="../">← All posts</a> · <a href="../../">Home</a></p>
+    <p lang="zh"><a href="../">← 全部文章</a> · <a href="../../">主页</a></p>
   </footer>
 
 </article>

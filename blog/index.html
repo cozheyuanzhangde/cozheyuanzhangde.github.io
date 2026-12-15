@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="en" data-title-zh="博客 | Zheyuan &quot;Brian&quot; Zhang">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,24 +10,29 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../stylesheet.css?v=4">
+  <!-- Two languages: an element with lang="en" has a twin with lang="zh". lang.js sets <html data-lang> before the
+       page is drawn and lang.css hides the other language. -->
+  <link rel="stylesheet" href="lang.css?v=1">
+  <script src="lang.js?v=1"></script>
   <link rel="icon" href="data:,">
 </head>
 <body>
 
   <nav class="topbar">
     <a class="home" href="../">Zheyuan "Brian" Zhang</a>
-    <span class="where"><a class="text-btn" href="../">home</a></span>
+    <span class="where"><span class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></span><a class="text-btn" href="../"><span lang="en">home</span><span lang="zh">主页</span></a></span>
   </nav>
 
-  <h1 class="page-title">Blog</h1>
+  <h1 class="page-title"><span lang="en">Blog</span><span lang="zh">博客</span></h1>
 
   <div class="pubs posts">
     <div class="pub">
       <a href="expjepa/"><img class="pub-img" src="../img/blog_online_wm.jpg" alt="An example episode of curiosity-driven exploration: the path of the T block"></a>
       <div class="pub-info">
-        <div class="title"><a href="expjepa/">Online World Model Training From Experience: Rethinking Intrinsic Motivation and Goal-Conditioned Planning</a></div>
-        <span class="venue">December 14, 2026</span>
-        A latent world model is trained online from its own experience, without rewards or demonstrations. We compare exploration by intrinsic motivation and by goal-conditioned planning, including goals written by a coding agent.
+        <div class="title"><a href="expjepa/"><span lang="en">Online World Model Training From Experience: Rethinking Intrinsic Motivation and Goal-Conditioned Planning</span><span lang="zh">从经验中在线训练世界模型：重新思考内在动机与目标条件规划</span></a></div>
+        <span class="venue"><time datetime="2026-12-14" lang="en">December 14, 2026</time><time datetime="2026-12-14" lang="zh">2026 年 12 月 14 日</time></span>
+        <span lang="en">A latent world model is trained online from its own experience, without rewards or demonstrations. We compare exploration by intrinsic motivation and by goal-conditioned planning, including goals written by a coding agent.</span>
+        <span lang="zh">隐空间世界模型在没有奖励和演示的条件下，从自身经验中在线训练。我们比较了基于内在动机和基于目标条件规划的探索，其中包括由编程智能体编写的目标。</span>
       </div>
     </div>
   </div>

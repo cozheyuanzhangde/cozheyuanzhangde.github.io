@@ -7,8 +7,9 @@
   --rule: #ececec;
   --soft: #f6f7f9;
   --edge: #dfe3e8;
-  --sans: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  /* the Chinese fonts at the end serve the Chinese text only (lang.css) */
+  --sans: 'Inter', 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace;
 }
 
 * { box-sizing: border-box; }
@@ -132,7 +133,8 @@ figcaption strong { color: var(--text); }
 
 /* ---------- table ---------- */
 
-.table-wrap { overflow-x: auto; margin-top: 1.6em; margin-bottom: 1.8em; }
+/* position: the hidden language's text in a cell (lang.css) stays inside this box and never widens the page */
+.table-wrap { position: relative; overflow-x: auto; margin-top: 1.6em; margin-bottom: 1.8em; }
 table.results { border-collapse: collapse; width: 100%; font-family: var(--sans); font-size: 0.74em; line-height: 1.4; font-variant-numeric: tabular-nums; }
 table.results th, table.results td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
 table.results th:first-child, table.results td:first-child { text-align: left; }

@@ -1,0 +1,58 @@
+/* The blog's two languages (English and Chinese). The text of both is in the page: an element with lang="en" has a
+   twin with lang="zh", either as the next sibling or as two spans inside one element. <html data-lang> says which
+   language shows (lang.js sets it from the switch, from ?lang=zh in the address, or from the last choice).
+
+   The other language is taken out of the flow and out of sight, but not with display:none: a formula inside it
+   then still sits in real text, so MathJax measures it there and sizes it as it does in the language on show.
+   visibility:hidden keeps it from screen readers, from the keyboard and from the browser's text search. */
+html[data-lang="en"] [lang="zh"],
+html[data-lang="zh"] [lang="en"] {
+  position: absolute !important;
+  visibility: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+}
+
+/* Chinese characters: the page's Latin fonts first (each character takes the first font that has it), then a
+   Chinese serif where the system has a good one and a Chinese sans-serif elsewhere. The start of this list repeats
+   the body's font of stylesheet.css and blog.css. */
+body {
+  font-family: 'EB Garamond', 'Crimson Text', Georgia, 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC',
+               'PingFang SC', 'Microsoft YaHei', serif;
+}
+/* Chinese has no italics: emphasis is set upright and heavier. Headings lose the tight letter spacing. */
+[lang="zh"] em, [lang="zh"] i { font-style: normal; font-weight: 600; }
+h1[lang="zh"], h1 [lang="zh"] { letter-spacing: 0; }
+
+/* the switch: two words in one pill, in the top bar next to the links written as words (.text-btn) */
+.topbar { flex-wrap: wrap; row-gap: 10px; }
+.topbar .where { align-items: center; }
+.lang-switch {
+  display: inline-flex;
+  border: 1.5px solid #4a4a4a;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.lang-switch button {
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: #4a4a4a;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0.3em 0.7em 0.42em;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.lang-switch button:hover { color: var(--accent); }
+.lang-switch button[aria-pressed="true"] { background: #4a4a4a; color: #fff; cursor: default; }
+.lang-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
